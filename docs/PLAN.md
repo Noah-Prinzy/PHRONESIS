@@ -69,6 +69,7 @@ Plans and prices are configuration, not code.
 ## The AI
 
 - **Model:** an open model, so it can be free to run and fine-tuned — **Qwen3.8-27B** (reads photos, uses tools) is the starting pick; a small **Gemma 4** could give an offline mode on phones later. The engine keeps the model behind one setting so it can be swapped for a hosted model when quality matters more than cost.
+- **Running it (development):** OpenRouter, with your own Google AI Studio key connected (BYOK), so **Gemma 4 31B** runs on your free Google quota. Backups: Gemma 4 26B, then Qwen3.8 27B from the shared free pool, which is often busy. Moving to paid Qwen later is one line in `.env`.
 - **Knowledge comes from retrieval first**: scraped facts (car specs, parts prices, garages, listings) live in Postgres with pgvector and are looked up per question. Fine-tuning is for narrow jobs once we have data.
 - **R** cleans and analyses scraped data, builds price models and the test sets that measure whether he answers well.
 
@@ -94,10 +95,13 @@ PHRONESIS/
 - **R runs as scheduled batch jobs** that write to Postgres; it is never on the live path.
 - **Runtimes:** Node 24 + pnpm, Python 3.12 + uv, R + renv, Docker Compose.
 
+## Voice
+
+- **Hearing you:** the phone's own on-device speech recognition (browser speech recognition on web) — instant, no data, works on a weak signal.
+- **Speaking:** Microsoft's "Andrew" neural voice via `msedge-tts` — free and natural, but an unofficial route to Microsoft's service, so the engine keeps the voice behind one setting.
+
 ## Open decisions
 
-- Speech-to-text and text-to-speech for the live voice (the old app's Microsoft "Andrew" voice via msedge-tts is free and worked).
-- Where the open model runs: a hosted free tier during development, then a rented GPU.
 - Payment provider for collection and payout (Flutterwave, Pesapal, or MTN MoMo and Airtel Money directly).
 - SMS provider (e.g. Africa's Talking).
 - Where it is deployed.

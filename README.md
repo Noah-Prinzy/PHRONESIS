@@ -33,7 +33,7 @@ docker compose up --build
 ```bash
 uv --directory ai-engine run uvicorn phronesis.main:app --reload --port 8000
 pnpm dev:backend    # http://localhost:4000/health
-pnpm dev:web        # http://localhost:3000
+pnpm dev:web        # http://localhost:3001
 pnpm dev:mobile     # Expo; open in Expo Go or an emulator
 ```
 

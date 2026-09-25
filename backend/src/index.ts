@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import postgres from 'postgres'
 import { env } from './env.js'
+import { conversation } from './realtime/conversation.js'
 
 const sql = env.databaseUrl ? postgres(env.databaseUrl, { max: 5, connect_timeout: 3 }) : null
 
@@ -35,6 +36,8 @@ app.get('/health', async (c) => {
   const [database, engine] = await Promise.all([databaseStatus(), engineStatus()])
   return c.json({ status: 'ok', database, engine })
 })
+
+app.route('/', conversation)
 
 serve({ fetch: app.fetch, port: env.port }, (info) => {
   console.log(`Phronesis backend on http://localhost:${info.port}`)

@@ -1,6 +1,8 @@
 from pathlib import Path
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 
@@ -17,6 +19,17 @@ class Settings(BaseSettings):
     model_provider: str = "openrouter"
     model_name: str = ""
     model_api_key: str = ""
+    # Tried in order when the main model fails before saying anything. Comma-separated in .env.
+    fallback_models: Annotated[list[str], NoDecode] = ["google/gemma-4-26b-a4b-it", "qwen/qwen3.8-27b:free"]
+    # His voice, also one setting.
+    voice_name: str = "en-US-AndrewMultilingualNeural"
+
+    @field_validator("fallback_models", mode="before")
+    @classmethod
+    def split_models(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [m.strip() for m in value.split(",") if m.strip()]
+        return value
 
 
 settings = Settings()

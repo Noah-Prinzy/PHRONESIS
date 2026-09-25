@@ -1,3 +1,5 @@
+import type { Turn } from './conversation'
+
 export type ServiceStatus = 'ok' | 'down' | 'not configured'
 
 export interface Health {
@@ -6,13 +8,68 @@ export interface Health {
   engine: 'ok' | 'down'
 }
 
-/** The one API client both apps use. Every request goes to the backend, never to the engine directly. */
-export function createApi(baseUrl: string) {
+/** His reply stopped before it finished: the model failed, or the connection dropped. */
+export class ReplyInterrupted extends Error {}
+
+type Fetch = typeof fetch
+
+/**
+ * The one API client both apps use. Every request goes to the backend, never to
+ * the engine directly. Mobile passes expo/fetch, because React Native's own
+ * fetch cannot stream a response.
+ */
+export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
   return {
     async health(): Promise<Health> {
-      const res = await fetch(`${baseUrl}/health`)
+      const res = await fetchImpl(`${baseUrl}/health`)
       if (!res.ok) throw new Error(`Backend answered ${res.status}`)
       return res.json() as Promise<Health>
     },
+
+    /** Yield his reply fragment by fragment. Throws ReplyInterrupted if it ends early. */
+    async *chat(messages: Turn[], name: string | undefined, signal?: AbortSignal): AsyncGenerator<string> {
+      const res = await fetchImpl(`${baseUrl}/chat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages, name }),
+        signal,
+      })
+      if (!res.ok || !res.body) throw new ReplyInterrupted(`Backend answered ${res.status}`)
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let pending = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        pending += decoder.decode(value, { stream: true })
+        const events = pending.split('\n\n')
+        pending = events.pop() ?? ''
+        for (const event of events) {
+          const data = event.startsWith('data: ') ? event.slice(6) : null
+          if (data === null) continue
+          if (data === '[DONE]') return
+          const parsed = JSON.parse(data) as { delta?: string; error?: string }
+          if (parsed.error) throw new ReplyInterrupted(parsed.error)
+          if (parsed.delta) yield parsed.delta
+        }
+      }
+      // The stream closed without [DONE]: whatever arrived is only part of the reply.
+      throw new ReplyInterrupted('The reply stopped before it finished')
+    },
+
+    /** His voice for one sentence, as MP3. */
+    async speak(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+      const res = await fetchImpl(`${baseUrl}/speak`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
+        signal,
+      })
+      if (!res.ok) throw new Error(`Voice failed: ${res.status}`)
+      return res.arrayBuffer()
+    },
   }
 }
+
+export type Api = ReturnType<typeof createApi>
