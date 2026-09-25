@@ -9,16 +9,19 @@ import { env } from '../env.js'
  */
 export const conversation = new Hono()
 
-conversation.use('*', bodyLimit({ maxSize: 256 * 1024 }))
+// Turns are small; recordings of what you said are larger.
+conversation.use('/chat', bodyLimit({ maxSize: 256 * 1024 }))
+conversation.use('/speak', bodyLimit({ maxSize: 256 * 1024 }))
+conversation.use('/transcribe', bodyLimit({ maxSize: 2 * 1024 * 1024 }))
 
-async function relay(path: string, body: string, signal: AbortSignal): Promise<Response> {
+async function relay(
+  path: string,
+  body: string | ArrayBuffer,
+  signal: AbortSignal,
+  headers: Record<string, string> = { 'content-type': 'application/json' }
+): Promise<Response> {
   try {
-    const res = await fetch(`${env.aiEngineUrl}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-      signal,
-    })
+    const res = await fetch(`${env.aiEngineUrl}${path}`, { method: 'POST', headers, body, signal })
     return new Response(res.body, {
       status: res.status,
       headers: {
@@ -34,3 +37,14 @@ async function relay(path: string, body: string, signal: AbortSignal): Promise<R
 // If the person interrupts, the app aborts the request and the abort reaches the engine.
 conversation.post('/chat', async (c) => relay('/chat', await c.req.text(), c.req.raw.signal))
 conversation.post('/speak', async (c) => relay('/speak', await c.req.text(), c.req.raw.signal))
+// A recording of what you said, for a better transcript than the live one.
+conversation.post('/transcribe', async (c) => {
+  const format = c.req.query('format') ?? 'webm'
+  const draft = c.req.header('x-draft')
+  return relay(
+    `/transcribe?format=${encodeURIComponent(format)}`,
+    await c.req.arrayBuffer(),
+    c.req.raw.signal,
+    { 'content-type': 'application/octet-stream', ...(draft ? { 'x-draft': draft } : {}) }
+  )
+})

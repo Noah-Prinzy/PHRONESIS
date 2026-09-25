@@ -35,7 +35,7 @@ app.use('*', cors({ origin: env.webOrigins, credentials: true }))
 // Sign-in: phone number and code, or Google.
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
 // What the apps should offer on the sign-in screen.
-app.get('/auth-config', (c) => c.json({ google: env.google !== null }))
+app.get('/auth-config', (c) => c.json({ google: env.google !== null, demoCodes: env.demoCodes }))
 
 // The one place every client asks "is Phronesis up?": the backend itself,
 // the database it owns, and the AI engine it relays to.

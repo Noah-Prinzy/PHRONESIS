@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
 import { en, takeSentences, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
@@ -8,12 +9,32 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { usePartOfDay } from "@/hooks/use-part-of-day"
-import { PATIENCE_MS, useSpeechRecognition, type Patience } from "@/hooks/use-speech-recognition"
+import { PATIENCE_MS, useSpeechRecognition, type Heard, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { VoiceLine, type Presence } from "./voice-line"
+
+/** How long hearing a recording properly may take before the live words are used instead. */
+const HEARING_TIMEOUT_MS = 6000
+
+/**
+ * What you said, heard properly from the recording; the live words if that
+ * fails or takes too long. Throws only if you took the floor back meanwhile.
+ */
+async function hearProperly(text: string, heard: Heard, signal: AbortSignal): Promise<string> {
+  const recording = await heard.recording
+  if (!recording) return text
+  try {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(HEARING_TIMEOUT_MS)])
+    const words = await api.transcribe(recording.blob, recording.format, heard.draft, timeout)
+    return words ? `${heard.carryOver} ${words}`.trim() : text
+  } catch (err) {
+    if (signal.aborted) throw err
+    return text
+  }
+}
 
 /** After he finishes, his last words stay readable for a moment, then step back. */
 const REST_AFTER_MS = 2200
@@ -73,14 +94,14 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   )
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, heard?: Heard) => {
       inFlight.current?.abort()
       voice.stop()
       const controller = new AbortController()
       inFlight.current = controller
 
       const before = historyRef.current
-      const turns: Turn[] = [...before, { role: "user", content: text }]
+      let turns: Turn[] = [...before, { role: "user", content: text }]
       setHistory(turns)
       setSpoken([])
       setRest(false)
@@ -90,6 +111,12 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       let full = ""
       let unspoken = ""
       try {
+        if (heard) {
+          // Your live words show while he hears the recording properly.
+          const said = await hearProperly(text, heard, controller.signal)
+          turns = [...before, { role: "user", content: said }]
+          setHistory(turns)
+        }
         for await (const fragment of api.chat(turns, name, controller.signal)) {
           full += fragment
           unspoken += fragment
@@ -198,27 +225,39 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
     <main ref={room} className="ph-room relative flex min-h-svh flex-col">
       <header className="flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
         <Wordmark className="h-5 w-auto text-foreground md:h-6" />
-        <Sheet>
-          <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
-            <RiFileListLine />
-          </SheetTrigger>
-          <SheetContent side={wide ? "right" : "bottom"} className={wide ? "" : "max-h-[80svh]"}>
-            <SheetHeader>
-              <SheetTitle>{en.transcript.title}</SheetTitle>
-            </SheetHeader>
-            <ol className="flex flex-col gap-4 overflow-y-auto px-6 pb-8">
-              {history.length === 0 && <li className="text-muted-foreground">{en.transcript.empty}</li>}
-              {history.map((t, i) => (
-                <li key={i} className="flex flex-col gap-1">
-                  <span className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
-                    {t.role === "user" ? en.transcript.you : en.transcript.him}
-                  </span>
-                  <p className="text-base leading-relaxed">{t.content}</p>
-                </li>
-              ))}
-            </ol>
-          </SheetContent>
-        </Sheet>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label={en.account.open}
+            render={<Link href="/account" />}
+            nativeButton={false}
+            className="font-heading text-base font-semibold text-brand"
+          >
+            {(name ?? "").charAt(0).toUpperCase() || "?"}
+          </Button>
+          <Sheet>
+            <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
+              <RiFileListLine />
+            </SheetTrigger>
+            <SheetContent side={wide ? "right" : "bottom"} className={wide ? "" : "max-h-[80svh]"}>
+              <SheetHeader>
+                <SheetTitle>{en.transcript.title}</SheetTitle>
+              </SheetHeader>
+              <ol className="flex flex-col gap-4 overflow-y-auto px-6 pb-8">
+                {history.length === 0 && <li className="text-muted-foreground">{en.transcript.empty}</li>}
+                {history.map((t, i) => (
+                  <li key={i} className="flex flex-col gap-1">
+                    <span className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
+                      {t.role === "user" ? en.transcript.you : en.transcript.him}
+                    </span>
+                    <p className="text-base leading-relaxed">{t.content}</p>
+                  </li>
+                ))}
+              </ol>
+            </SheetContent>
+          </Sheet>
+        </div>
       </header>
 
       {/* The stage. Phone: lower third. Tablet: left, large. Desktop: centred subtitles. */}

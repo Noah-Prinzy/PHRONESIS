@@ -1,0 +1,301 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useTheme } from "next-themes"
+import {
+  RiCheckLine,
+  RiCloseLine,
+  RiGoogleFill,
+  RiPencilLine,
+} from "@remixicon/react"
+import { en, formatPhone } from "@phronesis/shared"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { preferences, usePreference } from "@/hooks/use-preference"
+import { authClient, backendUrl } from "@/lib/auth-client"
+
+const t = en.account
+const themes = ["system", "light", "dark"] as const
+
+function Section({
+  title,
+  children,
+}: {
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+/** A row in a settings card: a label on the left, its value or control on the right. */
+function Row({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      className={`flex min-h-13 items-center justify-between gap-4 border-b px-4 py-2 last:border-b-0 ${className}`}
+    >
+      {children}
+    </div>
+  )
+}
+
+const card = "bg-card ring-1 ring-foreground/5 shadow-xs"
+
+/**
+ * Account: who you are, how he looks and sounds, how you sign in. Only what is
+ * real so far; plans, bookings and history arrive with the things behind them.
+ */
+export function Account() {
+  const router = useRouter()
+  const session = authClient.useSession()
+  const user = session.data?.user
+  const { theme, setTheme } = useTheme()
+  const [voice, setVoice] = usePreference(preferences.voice)
+
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [google, setGoogle] = useState<{ available: boolean; linked: boolean }>(
+    { available: false, linked: false }
+  )
+
+  // Signed out (or never signed in): onboarding is where you start.
+  useEffect(() => {
+    if (!session.isPending && !user) router.replace("/")
+  }, [session.isPending, user, router])
+
+  useEffect(() => {
+    if (!user) return
+    Promise.all([
+      fetch(`${backendUrl}/auth-config`)
+        .then((r) => r.json() as Promise<{ google?: boolean }>)
+        .catch(() => ({ google: false })),
+      authClient.listAccounts().catch(() => null),
+    ]).then(([config, accounts]) =>
+      setGoogle({
+        available: Boolean(config.google),
+        linked: Boolean(accounts?.data?.some((a) => a.providerId === "google")),
+      })
+    )
+  }, [user])
+
+  if (!user) return <main className="min-h-svh bg-background" />
+
+  // Until you tell him your name, a phone account is named after its number.
+  const name = user.name.startsWith("+") ? "" : user.name
+  const phone = user.phoneNumber ? formatPhone(user.phoneNumber) : null
+
+  const saveName = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const next = draft.trim()
+    if (!next || busy) return
+    setBusy(true)
+    setError(null)
+    const { error } = await authClient.updateUser({ name: next })
+    setBusy(false)
+    if (error) return setError(t.errors.save)
+    setEditing(false)
+  }
+
+  const connectGoogle = async () => {
+    setError(null)
+    const { error } = await authClient.linkSocial({
+      provider: "google",
+      callbackURL: `${window.location.origin}/account`,
+    })
+    if (error) setError(t.errors.google)
+  }
+
+  const signOut = async () => {
+    setBusy(true)
+    await authClient.signOut()
+    router.replace("/")
+  }
+
+  return (
+    <main className="min-h-svh bg-background">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pt-6 pb-8 md:pt-10">
+        <header className="flex items-center justify-between">
+          <h1 className="font-heading text-2xl font-semibold tracking-wide uppercase">
+            {t.title}
+          </h1>
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label={t.back}
+            render={<Link href="/" />}
+            nativeButton={false}
+          >
+            <RiCloseLine />
+          </Button>
+        </header>
+
+        {/* You */}
+        {editing ? (
+          <form onSubmit={saveName} className="flex items-end gap-3">
+            <Input
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={t.nameLabel}
+              autoComplete="name"
+              className="text-lg md:text-lg"
+            />
+            <Button type="submit" size="lg" disabled={!draft.trim() || busy}>
+              {t.save}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              onClick={() => setEditing(false)}
+            >
+              {t.cancel}
+            </Button>
+          </form>
+        ) : (
+          <div className="flex items-center gap-4">
+            <div className="flex size-13 shrink-0 items-center justify-center bg-brand/10 font-heading text-xl font-semibold text-brand">
+              {(name || "?").charAt(0).toUpperCase()}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-lg font-semibold">
+                {name || t.nameLabel}
+              </span>
+              {phone && (
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  {phone}
+                  <RiCheckLine
+                    className="size-4 text-brand"
+                    aria-label={t.verified}
+                  />
+                </span>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label={t.editName}
+              onClick={() => {
+                setDraft(name)
+                setEditing(true)
+              }}
+            >
+              <RiPencilLine />
+            </Button>
+          </div>
+        )}
+        {error && <p className="-mt-3 text-sm text-destructive">{error}</p>}
+
+        <Section title={t.car}>
+          <div className={`${card} flex flex-col gap-1 p-4`}>
+            <span className="font-semibold">{t.noCar}</span>
+            <span className="text-sm leading-relaxed text-muted-foreground">
+              {t.noCarHint}
+            </span>
+          </div>
+        </Section>
+
+        <Section title={t.appearance}>
+          <ToggleGroup
+            variant="outline"
+            spacing={0}
+            value={[theme ?? "system"]}
+            onValueChange={(v: string[]) => v[0] && setTheme(v[0])}
+            aria-label={t.appearance}
+            className="w-full"
+          >
+            {themes.map((key) => (
+              <ToggleGroupItem key={key} value={key} className="h-11 flex-1">
+                {t.themes[key]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Section>
+
+        <Section title={t.settings}>
+          <div className={card}>
+            <Row>
+              <label htmlFor="speaks-aloud" className="flex flex-col gap-0.5">
+                <span>{t.speaksAloud}</span>
+                {voice === "off" && (
+                  <span className="text-xs text-muted-foreground">
+                    {t.speaksAloudOff}
+                  </span>
+                )}
+              </label>
+              <Switch
+                id="speaks-aloud"
+                checked={voice === "on"}
+                onCheckedChange={(on: boolean) => setVoice(on ? "on" : "off")}
+              />
+            </Row>
+            <Row>
+              <span>{t.language}</span>
+              <span className="text-sm text-muted-foreground">{t.english}</span>
+            </Row>
+          </div>
+        </Section>
+
+        <Section title={t.signingIn}>
+          <div className={card}>
+            <Row>
+              <span>{t.phone}</span>
+              <span className="text-xs font-semibold tracking-widest text-brand uppercase">
+                {t.verified}
+              </span>
+            </Row>
+            {(google.available || google.linked) && (
+              <Row>
+                <span className="flex items-center gap-2.5">
+                  <RiGoogleFill className="size-4" />
+                  {t.google}
+                </span>
+                {google.linked ? (
+                  <span className="text-xs font-semibold tracking-widest text-brand uppercase">
+                    {t.connected}
+                  </span>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void connectGoogle()}
+                  >
+                    {t.connect}
+                  </Button>
+                )}
+              </Row>
+            )}
+          </div>
+        </Section>
+
+        <Button
+          variant="outline"
+          size="lg"
+          className="mt-4 w-full text-destructive"
+          disabled={busy}
+          onClick={() => void signOut()}
+        >
+          {t.signOut}
+        </Button>
+      </div>
+    </main>
+  )
+}

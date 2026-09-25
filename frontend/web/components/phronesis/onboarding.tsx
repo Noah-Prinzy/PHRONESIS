@@ -91,14 +91,17 @@ export function Onboarding({
     return stop
   }, [ready, turn, say, stop])
 
-  // Google is offered only once the backend has its keys.
+  // Google is offered only once the backend has its keys; in demo mode any code works.
+  const [demo, setDemo] = useState(false)
   useEffect(() => {
-    if (signed) return
     fetch(`${backendUrl}/auth-config`)
       .then((r) => r.json())
-      .then((c: { google?: boolean }) => setGoogle(Boolean(c.google)))
+      .then((c: { google?: boolean; demoCodes?: boolean }) => {
+        setGoogle(Boolean(c.google))
+        setDemo(Boolean(c.demoCodes))
+      })
       .catch(() => {})
-  }, [signed])
+  }, [])
 
   const go = (step: Step, lines: string[]) => {
     stop()
@@ -231,6 +234,7 @@ export function Onboarding({
 
             {error && <p className="text-sm text-destructive">{error}</p>}
             {note && !error && <p className="text-sm text-muted-foreground">{note}</p>}
+            {turn.step === "code" && demo && !error && <p className="text-sm text-muted-foreground">{t.demoHint}</p>}
 
             {turn.step === "phone" && google && !signed && (
               <>

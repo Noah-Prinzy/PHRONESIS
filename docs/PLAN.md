@@ -104,8 +104,8 @@ PHRONESIS/
 
 ## Voice
 
-- **Hearing you:** the phone's own on-device speech recognition (browser speech recognition on web) — instant, no data, works on a weak signal.
-- **Patience:** he decides when you have finished, not the browser. He waits through pauses: 2 seconds of silence by default (Quick 1.2 s, Patient 3 s), 3.5 seconds when you stop mid-thought ("when…", "and", "um"). The light draws down as he gets ready; tapping the line sends at once; talking again before his first word takes the floor back.
+- **Hearing you:** the phone's own speech recognition (the browser's on web) shows your words live while you talk. It mishears Ugandan English and car words, so what you say is also recorded (Opus, about 3 KB a second) and, when you finish, Gemini Flash-Lite hears the recording properly, told who is talking and what about (Premio, Ntinda, brake pads…). Its words replace the live guess; if it takes more than 6 seconds, the live words are used. Straight from Google with an AI Studio key (free tier); two models are asked at once and the first answer wins.
+- **Patience:** he decides when you have finished, not the browser. He waits through pauses: 1 second of silence by default (Quick 0.6 s, Patient 2 s), 2.5 seconds when you stop mid-thought ("when…", "and", "um"). The light draws down as he gets ready; tapping the line sends at once; talking again before his first word takes the floor back.
 - **Speaking:** Microsoft's "Andrew" neural voice via `msedge-tts` — free and natural, but an unofficial route to Microsoft's service, so the engine keeps the voice behind one setting.
 
 ## Open decisions

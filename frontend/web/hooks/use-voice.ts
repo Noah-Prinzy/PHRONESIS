@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api } from "@/lib/api"
+import { preferences, usePreference } from "./use-preference"
 
 /** Roughly how long a sentence takes to say, for when there is no audio to measure. */
 const readingTime = (text: string) => Math.max(900, text.split(/\s+/).length * 280)
@@ -66,6 +67,12 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
   useEffect(() => {
     onSentenceRef.current = onSentence
   })
+  // With "He speaks aloud" off in Account, sentences come at reading pace, silently.
+  const [voicePreference] = usePreference(preferences.voice)
+  const quiet = useRef(voicePreference === "off")
+  useEffect(() => {
+    quiet.current = voicePreference === "off"
+  })
 
   const element = useCallback(() => {
     if (audio.current) return audio.current
@@ -115,7 +122,8 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
 
   const say = useCallback(
     (text: string) => {
-      queue.current.push({ text, audio: api.speak(text, abort.current.signal).catch(() => null) })
+      const audio = quiet.current ? Promise.resolve(null) : api.speak(text, abort.current.signal).catch(() => null)
+      queue.current.push({ text, audio })
       void drain()
     },
     [drain]

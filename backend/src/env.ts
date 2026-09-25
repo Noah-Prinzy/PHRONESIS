@@ -20,4 +20,17 @@ export const env = {
     process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
       ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET }
       : null,
+  // Demo sign-in: any 6-digit code is accepted and nothing is sent. Never in production.
+  demoCodes: process.env.AUTH_DEMO_CODES === 'true' && process.env.NODE_ENV !== 'production',
+  // Sign-in codes over WhatsApp; without these, codes print in the log.
+  whatsapp:
+    process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_TOKEN
+      ? {
+          phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+          token: process.env.WHATSAPP_TOKEN,
+          apiVersion: process.env.WHATSAPP_API_VERSION ?? 'v24.0',
+          codeTemplate: process.env.WHATSAPP_CODE_TEMPLATE ?? 'phronesis_code',
+          codeTemplateLanguage: process.env.WHATSAPP_CODE_TEMPLATE_LANGUAGE ?? 'en',
+        }
+      : null,
 }

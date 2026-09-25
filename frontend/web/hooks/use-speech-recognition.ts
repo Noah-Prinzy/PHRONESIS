@@ -34,11 +34,11 @@ function recognitionCtor(): RecognitionCtor | null {
 const noSubscription = () => () => {}
 
 /** How long a silence means you've finished, by the patience setting. */
-export const PATIENCE_MS = { quick: 1200, normal: 2000, patient: 3000 } as const
+export const PATIENCE_MS = { quick: 600, normal: 1000, patient: 2000 } as const
 export type Patience = keyof typeof PATIENCE_MS
 
 /** A pause mid-thought gets this long before he answers. */
-const UNFINISHED_MS = 3500
+const UNFINISHED_MS = 2500
 
 /** Give up if you tap to talk and then say nothing at all. */
 const NOTHING_SAID_MS = 8000
@@ -46,6 +46,29 @@ const NOTHING_SAID_MS = 8000
 const GRACE_MS = 6000
 
 export type ListenStage = "off" | "listening" | "pausing" | "finishing"
+
+/** A recording of what you said, for hearing it properly once you've finished. */
+export interface Recording {
+  blob: Blob
+  /** The container, as the engine names it: webm, ogg or mp4. */
+  format: string
+}
+
+/** What you said: the live recognizer's words, and the recording to hear properly. */
+export interface Heard {
+  /** Words carried over from before you resumed; already heard properly. */
+  carryOver: string
+  /** The live recognizer's guess at what you said this time. */
+  draft: string
+  recording: Promise<Recording | null>
+}
+
+// Opus at a low bitrate: clear speech, and about 3 KB a second on mobile data.
+const RECORDING_TYPES = [
+  ["audio/webm;codecs=opus", "webm"],
+  ["audio/ogg;codecs=opus", "ogg"],
+  ["audio/mp4", "mp4"],
+] as const
 
 /**
  * Hearing you, patiently. The browser's own speech recognition turns speech
@@ -59,13 +82,17 @@ export type ListenStage = "off" | "listening" | "pausing" | "finishing"
  * whether you've started talking again after finishing (`onResume`), which
  * lets you add to your thought before he answers: `onResume` withdraws the
  * request and returns what you'd said, and listening carries on from there.
+ *
+ * The live recognizer often mishears Ugandan English and car talk, so what you
+ * say is also recorded; `onFinal` gets the recording along with the live words,
+ * and the engine hears it properly before he answers.
  */
 export function useSpeechRecognition({
   onFinal,
   onResume,
   patience = "normal",
 }: {
-  onFinal: (text: string) => void
+  onFinal: (text: string, heard: Heard) => void
   onResume: () => string | null
   patience?: Patience
 }) {
@@ -89,6 +116,9 @@ export function useSpeechRecognition({
   const samples = useRef<Uint8Array<ArrayBuffer> | null>(null)
   const noiseFloor = useRef(0.02)
   const smoothLevel = useRef(0)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const chunks = useRef<Blob[]>([])
+  const carried = useRef("")
 
   const callbacks = useRef({ onFinal, onResume, patience })
   useEffect(() => {
@@ -130,6 +160,40 @@ export function useSpeechRecognition({
     }
   }, [])
 
+  // Record from the moment the microphone is open until you finish.
+  const record = useCallback(() => {
+    const s = stream.current
+    if (!s || finished.current || recorder.current || typeof MediaRecorder === "undefined") return
+    const type = RECORDING_TYPES.find(([mime]) => MediaRecorder.isTypeSupported(mime))
+    if (!type) return
+    try {
+      const r = new MediaRecorder(s, { mimeType: type[0], audioBitsPerSecond: 24_000 })
+      chunks.current = []
+      r.ondataavailable = (e) => {
+        if (e.data.size) chunks.current.push(e.data)
+      }
+      r.start()
+      recorder.current = r
+    } catch {
+      // No recording: the live words are used as they are.
+    }
+  }, [])
+
+  const stopRecording = useCallback((): Promise<Recording | null> => {
+    const r = recorder.current
+    recorder.current = null
+    if (!r || r.state === "inactive") return Promise.resolve(null)
+    const format = RECORDING_TYPES.find(([mime]) => mime === r.mimeType)?.[1] ?? "webm"
+    return new Promise((resolve) => {
+      r.onstop = () => {
+        const blob = new Blob(chunks.current, { type: r.mimeType })
+        chunks.current = []
+        resolve(blob.size ? { blob, format } : null)
+      }
+      r.stop()
+    })
+  }, [])
+
   const closeMic = useCallback(() => {
     stream.current?.getTracks().forEach((t) => t.stop())
     stream.current = null
@@ -142,6 +206,7 @@ export function useSpeechRecognition({
       if (finished.current) return
       finished.current = true
       const said = text()
+      const recording = stopRecording()
       recognition.current?.abort()
       recognition.current = null
       setListening(false)
@@ -150,13 +215,15 @@ export function useSpeechRecognition({
       if (send && said) {
         // Keep the microphone open briefly: if you carry on before he answers, he'll let you.
         graceUntil.current = performance.now() + GRACE_MS
-        callbacks.current.onFinal(said)
+        const carryOver = carried.current
+        const draft = said.startsWith(carryOver) ? said.slice(carryOver.length).trim() : said
+        callbacks.current.onFinal(said, { carryOver, draft, recording })
       } else {
         graceUntil.current = 0
         closeMic()
       }
     },
-    [closeMic]
+    [closeMic, stopRecording]
   )
 
   const begin = useCallback(
@@ -164,11 +231,11 @@ export function useSpeechRecognition({
       const Ctor = recognitionCtor()
       if (!Ctor || !finished.current) return
       finished.current = false
-      heard.current = carryOver
+      heard.current = carried.current = carryOver
       pending.current = ""
       graceUntil.current = 0
       started.current = lastVoice.current = performance.now()
-      void openMic()
+      void openMic().then(record)
 
       const run = () => {
         const rec = new Ctor()
@@ -211,7 +278,7 @@ export function useSpeechRecognition({
       setListening(true)
       run()
     },
-    [finish, openMic]
+    [finish, openMic, record]
   )
 
   // The patience loop: measures your voice, and decides when you've finished.

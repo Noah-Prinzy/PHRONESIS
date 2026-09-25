@@ -20,3 +20,6 @@ __pycache__/
 .RData
 .Rproj.user/
 ai-engine/data/renv/library/
+
+# Private notes: account details and setup records, never committed
+private/

@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth'
 import { phoneNumber } from 'better-auth/plugins'
 import { Pool } from 'pg'
 import { env } from '../env.js'
+import { sendCodeOnWhatsApp } from './whatsapp.js'
 
 /**
  * Sign-in. Everyone signs in with their phone number (garages confirm bookings
@@ -22,10 +23,18 @@ export const auth = betterAuth({
       expiresIn: 300,
       // International format: a plus, the country code, then the number (+256 7XX XXX XXX in Uganda).
       phoneNumberValidator: (n) => /^\+[1-9]\d{7,14}$/.test(n),
-      // No SMS provider yet: the code is printed here, in the backend's log.
-      sendOTP: ({ phoneNumber, code }) => {
+      // WhatsApp first. Until it's set up (or if it fails) the code is printed
+      // in the backend's log; SMS becomes the fallback once we have a provider.
+      sendOTP: async ({ phoneNumber, code }) => {
+        if (env.demoCodes) {
+          console.log(`\n  Demo sign-in for ${phoneNumber}: any 6-digit code works\n`)
+          return
+        }
+        if (await sendCodeOnWhatsApp(phoneNumber, code)) return
         console.log(`\n  Sign-in code for ${phoneNumber}: ${code}\n`)
       },
+      // Demo sign-in (AUTH_DEMO_CODES=true): any 6 digits pass, until WhatsApp codes are live.
+      verifyOTP: env.demoCodes ? ({ code }) => /^\d{6}$/.test(code) : undefined,
       // A new number becomes a new account; the name is filled in right after.
       signUpOnVerification: {
         getTempEmail: (n) => `${n.replace(/\D/g, '')}@phone.phronesis.invalid`,

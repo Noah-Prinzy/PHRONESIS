@@ -69,6 +69,22 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
       if (!res.ok) throw new Error(`Voice failed: ${res.status}`)
       return res.arrayBuffer()
     },
+
+    /**
+     * What you said, heard properly from a recording of it (`format`: webm, ogg,
+     * mp4...). `draft` is the live recognizer's guess, which helps as a hint.
+     */
+    async transcribe(audio: Blob, format: string, draft: string, signal?: AbortSignal): Promise<string> {
+      const res = await fetchImpl(`${baseUrl}/transcribe?format=${encodeURIComponent(format)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', 'x-draft': encodeURIComponent(draft) },
+        body: audio,
+        signal,
+      })
+      if (!res.ok) throw new Error(`Hearing failed: ${res.status}`)
+      const { text } = (await res.json()) as { text: string }
+      return text
+    },
   }
 }
 
