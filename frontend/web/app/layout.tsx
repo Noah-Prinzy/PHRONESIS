@@ -16,7 +16,7 @@ const fontMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Phronesis",
-  description: "Your car, looked after.",
+  description: "Your car, understood.",
 }
 
 export default function RootLayout({

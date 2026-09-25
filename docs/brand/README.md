@@ -1,5 +1,7 @@
 # Phronesis brand
 
+**Tagline: Your car, understood.**
+
 **Phronesis** (φρόνησις) is Greek for *practical wisdom*: knowing the right thing to do in a real situation. He doesn't recite the manual; he tells you what to do about your car, today.
 
 ## The mark: Φ, cut
