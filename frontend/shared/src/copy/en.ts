@@ -1,6 +1,10 @@
 /** Every word the apps show goes through here, so Luganda is a new file, not a rewrite. */
 export const en = {
   tagline: 'Your car, understood.',
+  intro: {
+    begin: 'Tap to begin',
+    skip: 'Tap to skip',
+  },
   status: {
     title: 'Phronesis',
     backend: 'Backend',
@@ -11,7 +15,7 @@ export const en = {
     morning: 'Good morning.',
     afternoon: 'Good afternoon.',
     evening: 'Good evening.',
-    ask: 'What can I do for you?',
+    ask: 'How can I help you?',
   },
   suggestions: {
     problem: 'Something’s wrong with my car',

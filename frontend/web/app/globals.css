@@ -196,3 +196,16 @@
   .ph-sentence { transition: opacity 0.3s; }
   .ph-sentence[data-state="gone"] { filter: none; transform: none; }
 }
+
+/* The intro's closing light and the line the drop spreads into; they hand over to Home's own. */
+.ph-intro-glow {
+  background:
+    radial-gradient(75% 24% at 50% 100%, color-mix(in oklab, var(--brand) 38%, transparent), transparent),
+    radial-gradient(8% 48% at 0% 100%, color-mix(in oklab, var(--brand) 26%, transparent), transparent),
+    radial-gradient(8% 48% at 100% 100%, color-mix(in oklab, var(--brand) 26%, transparent), transparent);
+}
+.ph-intro-line {
+  transform: translate(-50%, -50%) scaleX(0);
+  background: linear-gradient(90deg, transparent, var(--brand) 50%, transparent);
+  box-shadow: 0 0 14px color-mix(in oklab, var(--brand) 60%, transparent);
+}

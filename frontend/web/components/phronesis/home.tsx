@@ -42,8 +42,11 @@ function readPatience(): Patience {
  * the left, leaving room for what he shows you. Desktop: centred like film
  * subtitles. On every size the room's light and the screen's edge respond to
  * his voice.
+ *
+ * `ready` is false while the intro plays over it: the page is laid out (the
+ * intro's drop lands on this voice line), but his greeting waits for it to end.
  */
-export function Home() {
+export function Home({ ready = true }: { ready?: boolean }) {
   const [history, setHistory] = useState<Turn[]>([])
   const [spoken, setSpoken] = useState<Spoken[]>([])
   const [rest, setRest] = useState(false)
@@ -227,7 +230,7 @@ export function Home() {
         aria-live="polite"
         className="mx-auto flex w-full flex-1 flex-col justify-end gap-4 px-6 pt-10 pb-8 md:max-w-3xl md:justify-center md:px-14 xl:max-w-[860px] xl:items-center xl:text-center"
       >
-        {hearing.listening ? (
+        {!ready ? null : hearing.listening ? (
           <p className="font-heading text-[1.625rem] leading-snug font-medium md:text-4xl xl:text-[2.5rem]">
             {hearing.interim ? (
               <Sentence text={hearing.interim} className="inline" />
@@ -264,7 +267,7 @@ export function Home() {
         )}
       </section>
 
-      {!started && !hearing.listening && (
+      {ready && !started && !hearing.listening && (
         <div className="mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
           <Button variant="outline" size="lg" className="justify-start" onClick={() => void send(en.suggestions.problem)}>
             {en.suggestions.problem}
@@ -304,6 +307,7 @@ export function Home() {
           </Button>
           <button
             type="button"
+            data-voice-line
             onClick={onLine}
             aria-label={
               presence === "listening" ? en.controls.stop : presence === "idle" ? en.controls.talk : en.controls.interrupt

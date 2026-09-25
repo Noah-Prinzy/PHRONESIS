@@ -47,6 +47,10 @@ Everywhere, one brain: web and phones now, Android Auto / CarPlay next, built in
 
 Plans and prices are configuration, not code.
 
+## The intro
+
+The first time Phronesis opens, a one-tap gate (the Φ and "Tap to begin", so the browser allows sound) starts the full intro, about 8 s and skippable with a tap or Escape: a point of light becomes his horizon, draws the ring, swings upright and strikes, and the ring parts; the Φ becomes the O of PHRΦNESIS and "Your car, understood." appears; the name dissolves, the Φ returns to the centre, its stem melts into a square drop that falls onto his voice line, the room lights up, and he greets you. Every later launch plays a 2-second version: the Φ draws, strikes and drops. Sound: design #5 "Minimal", made from recordings (a quiet electric bed, one engine rev on the strike, a drip, a soft impact on the landing); later launches play only its ending. Reduced motion skips it.
+
 ## The app
 
 **Three pages.** Everything happens in conversation on Home; nothing else gets a page.
