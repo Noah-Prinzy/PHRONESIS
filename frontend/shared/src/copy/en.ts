@@ -1,5 +1,6 @@
 /** Every word the apps show goes through here, so Luganda is a new file, not a rewrite. */
 export const en = {
+  tagline: 'Your car, understood.',
   status: {
     title: 'Phronesis',
     backend: 'Backend',
