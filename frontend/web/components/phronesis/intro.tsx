@@ -189,7 +189,9 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
     const handOver = window.setTimeout(finish, t.greet)
     return () => {
       window.clearTimeout(handOver)
-      sound.pause()
+      // The sound outlives the intro: its tail (the impact's roar and reverb) plays on under
+      // Home's greeting. Only a skip, or leaving before the intro ends, stops it early.
+      if (!doneRef.current) sound.pause()
     }
   }, [shouldRun, first, finish])
 
