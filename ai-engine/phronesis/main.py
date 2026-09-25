@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 
 from phronesis.conversation.chat import reply
 from phronesis.conversation.model import ModelError
+from phronesis.senses.observe import MIME_TYPES as SHOWABLE
+from phronesis.senses.observe import ObserveError, observe
 from phronesis.settings import settings
 from phronesis.voice.stt import HearingError, transcribe
 from phronesis.voice.tts import VoiceError, synthesize
@@ -24,7 +26,8 @@ def health() -> dict[str, str | bool]:
 
 class Turn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=4000)
+    # Your words, plus notes on anything you showed him.
+    content: str = Field(min_length=1, max_length=8000)
 
 
 class ChatRequest(BaseModel):
@@ -89,4 +92,24 @@ async def hear(
     try:
         return {"text": await transcribe(audio, format, draft)}
     except HearingError as err:
+        raise HTTPException(502, str(err)) from err
+
+
+MAX_SHOWN = 20 * 1024 * 1024  # Gemini takes up to 20 MB inline: about 30 s of phone video
+
+
+@app.post("/observe")
+async def look(
+    request: Request, kind: str, format: str, x_context: str | None = Header(default=None)
+) -> dict[str, str]:
+    """What he notices in a photo, video or sound (the body). X-Context: what you said, URL-encoded."""
+    if kind not in SHOWABLE or format not in SHOWABLE[kind]:
+        raise HTTPException(415, f"Unsupported {kind} format {format!r}")
+    media = await request.body()
+    if not media or len(media) > MAX_SHOWN:
+        raise HTTPException(413, "Empty, or too large to look at")
+    context = unquote(x_context)[:2000] if x_context else None
+    try:
+        return {"observation": await observe(media, kind, format, context)}  # type: ignore[arg-type]
+    except ObserveError as err:
         raise HTTPException(502, str(err)) from err

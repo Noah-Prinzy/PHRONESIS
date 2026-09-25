@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { env } from '../env.js'
 
@@ -13,6 +13,7 @@ export const conversation = new Hono()
 conversation.use('/chat', bodyLimit({ maxSize: 256 * 1024 }))
 conversation.use('/speak', bodyLimit({ maxSize: 256 * 1024 }))
 conversation.use('/transcribe', bodyLimit({ maxSize: 2 * 1024 * 1024 }))
+conversation.use('/observe', bodyLimit({ maxSize: 20 * 1024 * 1024 }))
 
 async function relay(
   path: string,
@@ -37,14 +38,21 @@ async function relay(
 // If the person interrupts, the app aborts the request and the abort reaches the engine.
 conversation.post('/chat', async (c) => relay('/chat', await c.req.text(), c.req.raw.signal))
 conversation.post('/speak', async (c) => relay('/speak', await c.req.text(), c.req.raw.signal))
+
+// Media goes to the engine as raw bytes, with its description in the query and headers.
+async function relayMedia(c: Context, path: string, query: Record<string, string>, header: string) {
+  const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString()
+  const value = c.req.header(header)
+  return relay(`${path}?${params}`, await c.req.arrayBuffer(), c.req.raw.signal, {
+    'content-type': 'application/octet-stream',
+    ...(value ? { [header]: value } : {}),
+  })
+}
+
 // A recording of what you said, for a better transcript than the live one.
-conversation.post('/transcribe', async (c) => {
-  const format = c.req.query('format') ?? 'webm'
-  const draft = c.req.header('x-draft')
-  return relay(
-    `/transcribe?format=${encodeURIComponent(format)}`,
-    await c.req.arrayBuffer(),
-    c.req.raw.signal,
-    { 'content-type': 'application/octet-stream', ...(draft ? { 'x-draft': draft } : {}) }
-  )
-})
+conversation.post('/transcribe', (c) => relayMedia(c, '/transcribe', { format: c.req.query('format') ?? 'webm' }, 'x-draft'))
+
+// A photo, video or sound you show him.
+conversation.post('/observe', (c) =>
+  relayMedia(c, '/observe', { kind: c.req.query('kind') ?? '', format: c.req.query('format') ?? '' }, 'x-context')
+)

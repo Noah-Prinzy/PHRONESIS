@@ -1,4 +1,4 @@
-import type { Turn } from './conversation'
+import type { ShownKind, Turn } from './conversation'
 
 export type ServiceStatus = 'ok' | 'down' | 'not configured'
 
@@ -31,7 +31,8 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
       const res = await fetchImpl(`${baseUrl}/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages, name }),
+        // Only what the model reads: the apps' display fields stay behind.
+        body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), name }),
         signal,
       })
       if (!res.ok || !res.body) throw new ReplyInterrupted(`Backend answered ${res.status}`)
@@ -84,6 +85,19 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
       if (!res.ok) throw new Error(`Hearing failed: ${res.status}`)
       const { text } = (await res.json()) as { text: string }
       return text
+    },
+
+    /** What he notices in a photo, video or sound you show him. `context`: what you said about it. */
+    async observe(media: Blob, kind: ShownKind, format: string, context = '', signal?: AbortSignal): Promise<string> {
+      const res = await fetchImpl(`${baseUrl}/observe?kind=${kind}&format=${encodeURIComponent(format)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', 'x-context': encodeURIComponent(context) },
+        body: media,
+        signal,
+      })
+      if (!res.ok) throw new Error(`Looking failed: ${res.status}`)
+      const { observation } = (await res.json()) as { observation: string }
+      return observation
     },
   }
 }

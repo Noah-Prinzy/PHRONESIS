@@ -39,3 +39,20 @@ def test_a_failure_to_hear_is_a_bad_gateway(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(main, "transcribe", failing)
     assert client.post("/transcribe?format=webm", content=b"opus").status_code == 502
+
+
+def test_looks_at_what_is_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake(media: bytes, kind: str, media_format: str, context: str | None = None) -> str:
+        return f"{kind} {media_format} {context}"
+
+    monkeypatch.setattr(main, "observe", fake)
+    res = client.post(
+        "/observe?kind=photo&format=jpeg", content=b"jpg", headers={"x-context": quote("the light")}
+    )
+    assert res.json() == {"observation": "photo jpeg the light"}
+
+
+def test_refuses_what_it_cannot_look_at() -> None:
+    assert client.post("/observe?kind=photo&format=mp4", content=b"x").status_code == 415
+    assert client.post("/observe?kind=smell&format=jpeg", content=b"x").status_code == 415
+    assert client.post("/observe?kind=sound&format=webm", content=b"").status_code == 413

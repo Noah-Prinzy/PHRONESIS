@@ -1,6 +1,28 @@
 export interface Turn {
   role: 'user' | 'assistant'
+  /** What the model reads: your words, plus notes on anything you showed him. */
   content: string
+  /** Only in the apps: your words alone, as shown on screen. */
+  said?: string
+  /** Only in the apps: what you showed him with this turn. */
+  shown?: Shown[]
+}
+
+export type ShownKind = 'photo' | 'video' | 'sound'
+
+/** Something you showed him, as the app displays it. */
+export interface Shown {
+  kind: ShownKind
+  /** Where the app can display or play it (an object URL on the web). */
+  url: string
+  /** How long a video or sound lasts. */
+  seconds?: number
+}
+
+/** A turn's words plus what he noticed in what you showed him, for the model to read. */
+export function withObservations(said: string, observations: { kind: ShownKind; seen: string }[]): string {
+  const notes = observations.map((o) => `[What you noticed in the ${o.kind} they showed you: ${o.seen}]`)
+  return [said, ...notes].filter(Boolean).join('\n\n')
 }
 
 /**

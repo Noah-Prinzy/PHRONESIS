@@ -25,10 +25,12 @@ class Settings(BaseSettings):
     # Google AI Studio key (free tier). All are asked at once; the first answer wins.
     google_ai_api_key: str = ""
     hearing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
+    observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
     # His voice, also one setting.
     voice_name: str = "en-US-AndrewMultilingualNeural"
 
-    @field_validator("fallback_models", "hearing_models", mode="before")
+    @field_validator("fallback_models", "hearing_models", "observing_models", mode="before")
     @classmethod
     def split_models(cls, value: object) -> object:
         if isinstance(value, str):

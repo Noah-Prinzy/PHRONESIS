@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
-import { en, takeSentences, type Turn } from "@phronesis/shared"
+import { RiCameraLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
+import { en, takeSentences, withObservations, type Shown, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -12,8 +12,11 @@ import { usePartOfDay } from "@/hooks/use-part-of-day"
 import { PATIENCE_MS, useSpeechRecognition, type Heard, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
+import { clock, MediaProblem, prepare } from "@/lib/media"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
+import { Camera, type CameraMode } from "./camera"
+import { Pinned, ShowSheet, Tray, type Pending } from "./show"
 import { VoiceLine, type Presence } from "./voice-line"
 
 /** How long hearing a recording properly may take before the live words are used instead. */
@@ -34,6 +37,16 @@ async function hearProperly(text: string, heard: Heard, signal: AbortSignal): Pr
     if (signal.aborted) throw err
     return text
   }
+}
+
+/** What he noticed in each thing you showed him, as notes for the model; waits for any still being looked at. */
+async function observations(shown: Pending[], signal: AbortSignal) {
+  const stopped = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)))
+  const seen = await Promise.race([Promise.all(shown.map((p) => p.seen)), stopped])
+  return shown.map((p, i) => ({
+    kind: p.kind,
+    seen: seen[i] ?? "It couldn't be opened or made out, so you haven't actually seen it.",
+  }))
 }
 
 /** After he finishes, his last words stay readable for a moment, then step back. */
@@ -71,6 +84,11 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   const [error, setError] = useState<string | null>(null)
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState("")
+  // Photos, videos and sounds you've added and not sent yet.
+  const [pending, setPending] = useState<Pending[]>([])
+  const [showing, setShowing] = useState(false)
+  const [capturing, setCapturing] = useState<CameraMode | null>(null)
+  const pendingRef = useRef(pending)
   const room = useRef<HTMLElement>(null)
   const inFlight = useRef<AbortController | null>(null)
   // Requests you took back by carrying on talking before he answered.
@@ -79,6 +97,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   const historyRef = useRef(history)
   useEffect(() => {
     historyRef.current = history
+    pendingRef.current = pending
   })
 
   const wide = useMediaQuery("(min-width: 768px)")
@@ -101,7 +120,17 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       inFlight.current = controller
 
       const before = historyRef.current
-      let turns: Turn[] = [...before, { role: "user", content: text }]
+      // Anything you'd added goes with this turn.
+      const adding = pendingRef.current
+      if (adding.length) setPending([])
+      const shown: Shown[] = adding.map(({ kind, url, seconds }) => ({ kind, url, seconds }))
+      const turn = (said: string, content = said): Turn => ({
+        role: "user",
+        content,
+        said,
+        ...(shown.length ? { shown } : {}),
+      })
+      let turns: Turn[] = [...before, turn(text)]
       setHistory(turns)
       setSpoken([])
       setRest(false)
@@ -111,10 +140,16 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       let full = ""
       let unspoken = ""
       try {
+        let said = text
         if (heard) {
           // Your live words show while he hears the recording properly.
-          const said = await hearProperly(text, heard, controller.signal)
-          turns = [...before, { role: "user", content: said }]
+          said = await hearProperly(text, heard, controller.signal)
+          turns = [...before, turn(said)]
+          setHistory(turns)
+        }
+        if (adding.length) {
+          // He reads what he noticed in what you showed him along with your words.
+          turns = [...before, turn(said, withObservations(said, await observations(adding, controller.signal)))]
           setHistory(turns)
         }
         for await (const fragment of api.chat(turns, name, controller.signal)) {
@@ -130,6 +165,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         if (withdrawn.current.has(controller)) {
           // You carried on before he answered: your turn isn't over, so it isn't sent yet.
           setHistory(before)
+          if (adding.length) setPending((p) => [...adding, ...p])
         } else if (controller.signal.aborted) {
           // You cut in. What he'd already said stays part of the conversation.
           if (full) setHistory([...turns, { role: "assistant", content: full }])
@@ -139,6 +175,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         } else {
           // Nothing arrived: take your turn back so you can simply try again.
           setHistory(before)
+          if (adding.length) setPending((p) => [...adding, ...p])
           setError(en.errors.unreachable)
         }
       } finally {
@@ -161,8 +198,35 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
     voice.stop()
     setSpoken([])
     const last = historyRef.current.at(-1)
-    return last?.role === "user" ? last.content : ""
+    return last?.role === "user" ? (last.said ?? last.content) : ""
   }, [voice])
+
+  // Something to show him: he starts looking at it straight away, while you talk.
+  const addMedia = useCallback(async (file: Blob, seconds?: number) => {
+    setError(null)
+    let prepared
+    try {
+      prepared = await prepare(file)
+    } catch (err) {
+      setError(en.show.errors[err instanceof MediaProblem ? err.reason : "unsupported"])
+      return
+    }
+    const { kind, blob, format } = prepared
+    const abort = new AbortController()
+    const seen = api.observe(blob, kind, format, "", abort.signal).catch(() => null)
+    const url = URL.createObjectURL(blob)
+    const item = { id: nextId++, kind, blob, format, url, seconds: prepared.seconds ?? seconds, seen, abort }
+    // Kept in the ref at once too, so "Send" straight from the camera takes it along.
+    pendingRef.current = [...pendingRef.current, item]
+    setPending(pendingRef.current)
+  }, [])
+
+  const removeMedia = useCallback((id: number) => {
+    const gone = pendingRef.current.find((item) => item.id === id)
+    gone?.abort.abort()
+    if (gone) URL.revokeObjectURL(gone.url)
+    setPending((p) => p.filter((item) => item.id !== id))
+  }, [])
 
   const hearing = useSpeechRecognition({ onFinal: send, onResume: resume, patience })
 
@@ -251,7 +315,14 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
                     <span className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
                       {t.role === "user" ? en.transcript.you : en.transcript.him}
                     </span>
-                    <p className="text-base leading-relaxed">{t.content}</p>
+                    <p className="text-base leading-relaxed">{t.said ?? t.content}</p>
+                    {t.shown && (
+                      <p className="text-xs text-muted-foreground">
+                        {t.shown
+                          .map((m) => (m.seconds ? `${en.show.kinds[m.kind]} ${clock(m.seconds)}` : en.show.kinds[m.kind]))
+                          .join(" · ")}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -286,10 +357,11 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           </>
         ) : (
           <>
+            {lastUser?.shown && <Pinned shown={lastUser.shown} />}
             {lastUser && (
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
                 <span className="mr-2 text-[0.625rem] font-semibold tracking-widest uppercase">{en.transcript.you}</span>
-                {lastUser.content}
+                {lastUser.said ?? lastUser.content}
               </p>
             )}
             <Captions
@@ -302,7 +374,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         )}
       </section>
 
-      {ready && !started && !hearing.listening && (
+      {ready && !started && !hearing.listening && pending.length === 0 && (
         <div className="mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
           <Button variant="outline" size="lg" className="justify-start" onClick={() => void send(en.suggestions.problem)}>
             {en.suggestions.problem}
@@ -311,6 +383,15 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             {en.suggestions.buy}
           </Button>
         </div>
+      )}
+
+      {pending.length > 0 && (
+        <Tray
+          items={pending}
+          onRemove={removeMedia}
+          onSend={() => void send(en.show.justLook)}
+          disabled={hearing.listening}
+        />
       )}
 
       {typing && (
@@ -351,9 +432,43 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           >
             <VoiceLine presence={presence} level={voice.level} listenLevel={hearing.level} quiet={hearing.quiet} room={room} />
           </button>
-          <span className="size-11 shrink-0" aria-hidden="true" />
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label={en.show.open}
+            aria-haspopup="dialog"
+            onClick={() => setShowing(true)}
+            className={pending.length ? "border-brand text-brand" : ""}
+          >
+            <RiCameraLine />
+          </Button>
         </div>
         <p className="text-xs text-muted-foreground">{hint}</p>
+        <ShowSheet
+          open={showing}
+          onOpenChange={setShowing}
+          side={wide ? "right" : "bottom"}
+          onCapture={(mode) => {
+            setError(null)
+            setCapturing(mode)
+          }}
+          onPicked={(file) => void addMedia(file)}
+        />
+        {capturing && (
+          <Camera
+            mode={capturing}
+            onClose={() => setCapturing(null)}
+            onUnavailable={() => {
+              setCapturing(null)
+              setError(en.camera.unavailable)
+            }}
+            onDone={async (file, seconds, sendNow) => {
+              setCapturing(null)
+              await addMedia(file, seconds)
+              if (sendNow && pendingRef.current.length) void send(en.show.justLook)
+            }}
+          />
+        )}
       </footer>
     </main>
   )
