@@ -1,0 +1,24 @@
+{
+  "name": "@phronesis/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "dbmate --env-file ../.env --migrations-dir ./database/migrations --no-dump-schema up",
+    "db:new": "dbmate --migrations-dir ./database/migrations new"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.1",
+    "hono": "^4.13.9",
+    "postgres": "^3.4.9"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "dbmate": "^2.36.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

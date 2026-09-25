@@ -1,0 +1,52 @@
+# Everything but the apps: `docker compose up` starts Postgres, runs the
+# migrations, then the backend and the AI engine.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: phronesis
+      POSTGRES_PASSWORD: phronesis
+      POSTGRES_DB: phronesis
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phronesis"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2
+    command: --wait --no-dump-schema up
+    environment:
+      DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis?sslmode=disable
+      DBMATE_MIGRATIONS_DIR: /db/migrations
+    volumes: [./backend/database/migrations:/db/migrations:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ai-engine:
+    build: ./ai-engine
+    environment:
+      DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openrouter}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      BACKEND_PORT: 4000
+      DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis
+      AI_ENGINE_URL: http://ai-engine:8000
+    ports: ["4000:4000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      ai-engine: { condition: service_started }
+
+volumes:
+  pgdata:

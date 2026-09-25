@@ -1,0 +1,41 @@
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import postgres from 'postgres'
+import { env } from './env.js'
+
+const sql = env.databaseUrl ? postgres(env.databaseUrl, { max: 5, connect_timeout: 3 }) : null
+
+async function databaseStatus(): Promise<'ok' | 'down' | 'not configured'> {
+  if (!sql) return 'not configured'
+  try {
+    await sql`select 1`
+    return 'ok'
+  } catch {
+    return 'down'
+  }
+}
+
+async function engineStatus(): Promise<'ok' | 'down'> {
+  try {
+    const res = await fetch(`${env.aiEngineUrl}/health`, { signal: AbortSignal.timeout(3000) })
+    return res.ok ? 'ok' : 'down'
+  } catch {
+    return 'down'
+  }
+}
+
+const app = new Hono()
+
+app.use('*', cors())
+
+// The one place every client asks "is Phronesis up?": the backend itself,
+// the database it owns, and the AI engine it relays to.
+app.get('/health', async (c) => {
+  const [database, engine] = await Promise.all([databaseStatus(), engineStatus()])
+  return c.json({ status: 'ok', database, engine })
+})
+
+serve({ fetch: app.fetch, port: env.port }, (info) => {
+  console.log(`Phronesis backend on http://localhost:${info.port}`)
+})

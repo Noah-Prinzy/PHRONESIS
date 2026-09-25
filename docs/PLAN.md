@@ -1,0 +1,103 @@
+# Phronesis — the plan
+
+Decisions made while planning the rebuild (24 Sep 2026). This is the source of truth; when a decision changes, change it here.
+
+## Who he is
+
+Phronesis is a JARVIS for your car: a calm, capable presence that is already there when you open the app, speaks first, notices problems before you do, and acts for you. He addresses you by your first name.
+
+He is **not a figure**. There is no orb, face or avatar: **the interface is him**. His presence is a voice line at the bottom of the screen (flat when idle, bars when listening, a wave when speaking), and the screen assembles around what he is saying. A glowing screen edge is the alternative we will try once the voice line runs in the real app.
+
+The four things that make him JARVIS, all in the first version:
+
+1. **Proactive alerts** — he warns you before you ask.
+2. **The holographic car** — he pulls up your car, highlights the part, and pins the finding to it.
+3. **He acts** — finds and books garages, finds cars for sale, arranges inspections.
+4. **Instant voice** — hands-free, interruptible, near-zero delay.
+
+## Who he is for
+
+- **Everyday drivers in Uganda first.** Android-first; mostly Japanese used imports (Premio, Allion, Harrier, Noah, Wish…), including pre-2008 cars on Japan's own diagnostic standard; mobile data is costly and patchy; garages are informal and reached by WhatsApp and phone; money moves by mobile money; prices in UGX.
+- **Garages** are the second user: Phronesis is also a marketplace that gives them a booking system and sends them customers who are already diagnosed.
+- **Later:** fleets, and carmakers — the long-term goal is Phronesis built into cars.
+
+**Language:** English at launch, Luganda next. All copy goes through translation files from day one.
+
+## Where he lives
+
+Everywhere, one brain: web and phones now, Android Auto / CarPlay next, built into cars (Android Automotive) later. Car data comes from a Bluetooth OBD-II reader for now. Every screen is a thin client of the AI engine, and every screen works by voice first — a car screen allows almost nothing else.
+
+## How he makes money
+
+- **Commission** on bookings completed through Phronesis (first).
+- **Garage subscription** once garages have seen results (later).
+- **Driver Premium**, sold as prepaid periods (mobile money cannot auto-renew well).
+
+| Free | Premium |
+| --- | --- |
+| Talk to him, voice and text | All proactive alerts |
+| Diagnosis from what you say or show him | Live OBD data on the car |
+| The 3D car with the finding pinned to it | Several cars |
+| One car | Priority booking and price comparison across garages |
+| Find and book garages (his single recommendation) | Car history report for resale |
+| Basic service reminders | |
+| Alerts for **critical** problems | |
+
+Plans and prices are configuration, not code.
+
+## The app
+
+**Three pages.** Everything happens in conversation on Home; nothing else gets a page.
+
+1. **Onboarding** — he greets you, asks your name, and talks you through sign-up: phone number and SMS code (required for everyone), with "Continue with Google" as a shortcut that still asks for the number.
+2. **Home** — him. He asks what you need; there is one journey, not separate ones for owners and buyers.
+   - **A car problem:** he learns the car when it first matters — say it, photograph it, or pair an OBD reader (VIN). He asks follow-ups; the 3D car assembles and highlights the region; the finding is pinned beside it with how sure he is and how soon to act. Premium adds live OBD data.
+   - **Getting it fixed:** he recommends **one** garage with his reasons (speciality, UGX estimate, distance, next slot) and asks to book. Free users can ask for others; Premium compares prices. Payment by mobile money through Phronesis.
+   - **Buying a car:** he interviews you (budget, where and how you drive, what you like), recommends models that suit Uganda, finds real listings (Jiji, Japanese exporters) with his verdict on each, explains the car (engine, where it was built…), and arranges an inspection — OBD at the seller's, or a garage.
+   - **His words** appear as live captions, one line at a time; the full transcript pulls up on demand.
+3. **Account** — your cars, bookings, history, plan, appearance, voice, language, alerts.
+
+**The garage app** is separate and deliberately ordinary: today's bookings, accept or decline, quotes, jobs, payouts — plus a WhatsApp message for every new booking. It is built for speed on a cheap Android phone, not for the JARVIS experience.
+
+## Design
+
+- **The shadcn preset `b5ptCtGbNj`, used fully:** style `base-sera` (square corners, uppercase tracked buttons and badges, uppercase Oxanium card titles, underline inputs), base colour `mist`, theme `emerald`, **Oxanium** headings, **Raleway** body, **Remix** icons, inverted-translucent menus.
+- **Light and dark mode** everywhere, following the system by default.
+- **One addition to the preset: `brand`**, the emerald used for text and his voice line. In light it is `primary`; in dark it is the preset's `chart-2`, because dark `primary` is too dim to read as text.
+- Mockups: https://claude.ai/artifact/2QpiRefPXZi5ppzGTD99Ge
+
+## The AI
+
+- **Model:** an open model, so it can be free to run and fine-tuned — **Qwen3.8-27B** (reads photos, uses tools) is the starting pick; a small **Gemma 4** could give an offline mode on phones later. The engine keeps the model behind one setting so it can be swapped for a hosted model when quality matters more than cost.
+- **Knowledge comes from retrieval first**: scraped facts (car specs, parts prices, garages, listings) live in Postgres with pgvector and are looked up per question. Fine-tuning is for narrow jobs once we have data.
+- **R** cleans and analyses scraped data, builds price models and the test sets that measure whether he answers well.
+
+## Architecture
+
+```
+PHRONESIS/
+├─ frontend/
+│  ├─ web/        Next.js — driver web app and garage app (shadcn preset)
+│  ├─ mobile/     Expo — native Android and iPhone driver app (React Native Reusables, same preset)
+│  └─ shared/     Design tokens, API client, shared types, copy
+├─ backend/       TypeScript on Node (Hono) — auth, marketplace, payments, messaging, realtime, alerts
+│  └─ database/migrations/   PostgreSQL + pgvector; the backend owns the schema
+├─ ai-engine/     Python (FastAPI) — conversation, diagnosis, voice, vehicle, tools, knowledge
+│  ├─ training/   fine-tuning and evaluation
+│  └─ data/       R — scraping, cleaning, price models, training sets
+├─ docker-compose.yml
+└─ docs/
+```
+
+- **The engine is the only thing that talks to the model.** Web, phone, car and WhatsApp are all bodies of the same brain.
+- **The backend is the only writer of the schema.** Migrations are plain SQL (dbmate), so no one language owns the database's shape.
+- **R runs as scheduled batch jobs** that write to Postgres; it is never on the live path.
+- **Runtimes:** Node 24 + pnpm, Python 3.12 + uv, R + renv, Docker Compose.
+
+## Open decisions
+
+- Speech-to-text and text-to-speech for the live voice (the old app's Microsoft "Andrew" voice via msedge-tts is free and worked).
+- Where the open model runs: a hosted free tier during development, then a rented GPU.
+- Payment provider for collection and payout (Flutterwave, Pesapal, or MTN MoMo and Airtel Money directly).
+- SMS provider (e.g. Africa's Talking).
+- Where it is deployed.

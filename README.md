@@ -1,71 +1,56 @@
-<a href="https://chatbot.ai-sdk.dev/demo">
-  <img alt="Chatbot" src="app/(chat)/opengraph-image.png">
-  <h1 align="center">Chatbot</h1>
-</a>
+# Phronesis
 
-<p align="center">
-    Chatbot (formerly AI Chatbot) is a free, open-source template built with Next.js and the AI SDK that helps you quickly build powerful chatbot applications.
-</p>
+A JARVIS for your car. What he is, who he's for and every decision behind this repo: [docs/PLAN.md](docs/PLAN.md).
 
-<p align="center">
-  <a href="https://chatbot.ai-sdk.dev/docs"><strong>Read Docs</strong></a> ·
-  <a href="#features"><strong>Features</strong></a> ·
-  <a href="#model-providers"><strong>Model Providers</strong></a> ·
-  <a href="#deploy-your-own"><strong>Deploy Your Own</strong></a> ·
-  <a href="#running-locally"><strong>Running locally</strong></a>
-</p>
-<br/>
-
-## Features
-
-- [Next.js](https://nextjs.org) App Router
-  - Advanced routing for seamless navigation and performance
-  - React Server Components (RSCs) and Server Actions for server-side rendering and increased performance
-- [AI SDK](https://ai-sdk.dev/docs/introduction)
-  - Unified API for generating text, structured objects, and tool calls with LLMs
-  - Hooks for building dynamic chat and generative user interfaces
-  - Supports OpenAI, Anthropic, Google, xAI, and other model providers via AI Gateway
-- [shadcn/ui](https://ui.shadcn.com)
-  - Styling with [Tailwind CSS](https://tailwindcss.com)
-  - Component primitives from [Radix UI](https://radix-ui.com) for accessibility and flexibility
-- Data Persistence
-  - [Neon Serverless Postgres](https://vercel.com/marketplace/neon) for saving chat history and user data
-  - [Vercel Blob](https://vercel.com/storage/blob) for efficient file storage
-- [Auth.js](https://authjs.dev)
-  - Simple and secure authentication
-
-## Model Providers
-
-This template uses the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) to access multiple AI models through a unified interface. Models are configured in `lib/ai/models.ts` with per-model provider routing. Included models: Mistral, Moonshot, DeepSeek, OpenAI, and xAI.
-
-### AI Gateway Authentication
-
-**For Vercel deployments**: Authentication is handled automatically via OIDC tokens.
-
-**For non-Vercel deployments**: You need to provide an AI Gateway API key by setting the `AI_GATEWAY_API_KEY` environment variable in your `.env.local` file.
-
-With the [AI SDK](https://ai-sdk.dev/docs/introduction), you can also switch to direct LLM providers like [OpenAI](https://openai.com), [Anthropic](https://anthropic.com), [Cohere](https://cohere.com/), and [many more](https://ai-sdk.dev/providers/ai-sdk-providers) with just a few lines of code.
-
-## Deploy Your Own
-
-You can deploy your own version of Chatbot to Vercel with one click:
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/templates/next.js/chatbot)
-
-## Running locally
-
-You will need to use the environment variables [defined in `.env.example`](.env.example) to run Chatbot. It's recommended you use [Vercel Environment Variables](https://vercel.com/docs/projects/environment-variables) for this, but a `.env` file is all that is necessary.
-
-> Note: You should not commit your `.env` file or it will expose secrets that will allow others to control access to your various AI and authentication provider accounts.
-
-1. Install Vercel CLI: `npm i -g vercel`
-2. Link local instance with Vercel and GitHub accounts (creates `.vercel` directory): `vercel link`
-3. Download your environment variables: `vercel env pull`
-
-```bash
-pnpm install
-pnpm db:migrate # Setup database or apply latest database changes
-pnpm dev
+```
+frontend/web       Next.js — driver web app and garage app (shadcn preset b5ptCtGbNj)
+frontend/mobile    Expo — native Android and iPhone app
+frontend/shared    Design tokens, API client, copy — used by both apps
+backend            TypeScript (Hono) — auth, marketplace, payments, messaging, realtime, alerts
+backend/database   PostgreSQL + pgvector migrations (dbmate); the backend owns the schema
+ai-engine          Python (FastAPI) — Phronesis himself
+ai-engine/data     R — scraping, cleaning, price models, training sets
 ```
 
-Your app template should now be running on [localhost:3000](http://localhost:3000).
+## Run it
+
+Needs Node 24, pnpm 10, Python with [uv](https://docs.astral.sh/uv/), Docker, and R for the data work.
+
+```bash
+cp .env.example .env
+pnpm install
+cd ai-engine && uv sync && cd ..
+```
+
+**Everything in Docker** (Postgres, migrations, backend, engine):
+
+```bash
+docker compose up --build
+```
+
+**Or run services one by one** (Postgres still from Docker: `docker compose up postgres migrate`):
+
+```bash
+uv --directory ai-engine run uvicorn phronesis.main:app --reload --port 8000
+pnpm dev:backend    # http://localhost:4000/health
+pnpm dev:web        # http://localhost:3000
+pnpm dev:mobile     # Expo; open in Expo Go or an emulator
+```
+
+The web and mobile home screens are placeholders for now: each shows whether the backend, database and AI engine are reachable.
+
+## Checks
+
+```bash
+pnpm typecheck
+pnpm --filter @phronesis/web lint
+uv --directory ai-engine run pytest
+uv --directory ai-engine run ruff check .
+```
+
+## Conventions
+
+- **Every client talks to the backend.** Only the AI engine talks to the model.
+- **Schema changes are SQL migrations** in `backend/database/migrations` (`pnpm --filter @phronesis/backend db:new <name>`).
+- **Colours come from the preset.** Web: `frontend/web/app/globals.css`. Mobile: `frontend/shared/src/tokens.ts` (the same values in hex). Change both together.
+- **All user-facing words** live in `frontend/shared/src/copy/`, so adding Luganda means adding a file.

@@ -1,0 +1,5 @@
+packages:
+  - frontend/web
+  - frontend/mobile
+  - frontend/shared
+  - backend
