@@ -23,7 +23,8 @@ export function Sentence({
   state?: "current" | "prev" | "gone"
   className?: string
 }) {
-  const words = text.split(/\s+/).filter(Boolean)
+  // Non-breaking spaces (as in a phone number) hold their words together.
+  const words = text.split(/[^\S\xa0]+/).filter(Boolean)
   const total = words.reduce((n, w) => n + w.length + 1, 0)
   const starts = words.map((_, i) => words.slice(0, i).reduce((n, w) => n + w.length + 1, 0))
   return (

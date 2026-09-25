@@ -147,6 +147,9 @@
 .ph-sentence[data-state="gone"] { opacity: 0; filter: blur(8px); transform: translateY(-1rem); }
 .ph-captions[data-rest] .ph-sentence { opacity: 0.6; }
 
+/* Your answer rises into place once he has asked. */
+.ph-answer { animation: ph-materialize 0.5s ease-out both; }
+
 /*
  * The room. His presence is a horizon of light: it rises from the bottom of the
  * screen and curves up both sides, never a frame round the edge. Soft white
@@ -192,7 +195,7 @@
 :root:not(.dark) .ph-room { --em-rgb: 0 122 85; --you-rgb: 70 86 92; --grain: 0.12; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ph-word { animation: none; }
+  .ph-word, .ph-answer { animation: none; }
   .ph-sentence { transition: opacity 0.3s; }
   .ph-sentence[data-state="gone"] { filter: none; transform: none; }
 }

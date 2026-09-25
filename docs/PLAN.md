@@ -111,5 +111,5 @@ PHRONESIS/
 ## Open decisions
 
 - Payment provider for collection and payout (Flutterwave, Pesapal, or MTN MoMo and Airtel Money directly).
-- SMS provider (e.g. Africa's Talking).
+- Sign-in codes: from Phronesis' official number, **+256 784 695 549** — WhatsApp first (Business Cloud API, authentication template), SMS as the backup (e.g. Africa's Talking). Until then codes print in the backend log.
 - Where it is deployed.

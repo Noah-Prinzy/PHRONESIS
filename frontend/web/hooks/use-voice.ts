@@ -17,18 +17,23 @@ const wait = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", done)
   })
 
-/** Play one clip. Reports its length the moment it starts; settles when it ends, fails, or is stopped. */
+/**
+ * Play one clip. Reports its length the moment it starts; settles when it ends,
+ * fails, or is stopped, with whether it ever started (the browser can refuse).
+ */
 function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal, onStart: (ms: number) => void) {
-  return new Promise<void>((resolve) => {
+  return new Promise<boolean>((resolve) => {
     const url = URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" }))
+    let started = false
     const done = () => {
       el.onended = el.onplaying = null
       signal.removeEventListener("abort", done)
       URL.revokeObjectURL(url)
-      resolve()
+      resolve(started)
     }
     el.onplaying = () => {
       el.onplaying = null
+      started = true
       onStart(Number.isFinite(el.duration) ? el.duration * 1000 : 0)
     }
     el.onended = done
@@ -94,9 +99,10 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
       const { text, audio: pending } = queue.current.shift()!
       const buffer = await pending
       if (signal.aborted) return // stop() has already reset everything
-      if (buffer) {
-        await play(element(), buffer, signal, (ms) => begin(text, ms || readingTime(text)))
-      } else {
+      const voiced = buffer && (await play(element(), buffer, signal, (ms) => begin(text, ms || readingTime(text))))
+      if (signal.aborted) return
+      if (!voiced) {
+        // No voice (it failed, or the browser won't play sound yet): the words still come, at reading pace.
         const ms = readingTime(text)
         begin(text, ms)
         await wait(ms, signal)

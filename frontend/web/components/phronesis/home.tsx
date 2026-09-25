@@ -1,24 +1,19 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
 import { en, takeSentences, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { usePartOfDay } from "@/hooks/use-part-of-day"
 import { PATIENCE_MS, useSpeechRecognition, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { VoiceLine, type Presence } from "./voice-line"
-
-function partOfDay(): keyof typeof en.greeting {
-  const h = new Date().getHours()
-  return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"
-}
-const noSubscription = () => () => {}
 
 /** After he finishes, his last words stay readable for a moment, then step back. */
 const REST_AFTER_MS = 2200
@@ -45,8 +40,9 @@ function readPatience(): Patience {
  *
  * `ready` is false while the intro plays over it: the page is laid out (the
  * intro's drop lands on this voice line), but his greeting waits for it to end.
+ * `name` is your first name, when he knows it.
  */
-export function Home({ ready = true }: { ready?: boolean }) {
+export function Home({ ready = true, name }: { ready?: boolean; name?: string }) {
   const [history, setHistory] = useState<Turn[]>([])
   const [spoken, setSpoken] = useState<Spoken[]>([])
   const [rest, setRest] = useState(false)
@@ -65,8 +61,8 @@ export function Home({ ready = true }: { ready?: boolean }) {
   })
 
   const wide = useMediaQuery("(min-width: 768px)")
-  // Rendered as "evening" on the server, then the visitor's own time of day.
-  const greeting = en.greeting[useSyncExternalStore(noSubscription, partOfDay, () => "evening" as const)]
+  const day = usePartOfDay()
+  const greeting = name ? en.greeting.named[day](name) : en.greeting[day]
 
   // Captions follow his voice: a sentence appears when he starts saying it.
   const voice = useVoice(
@@ -94,7 +90,7 @@ export function Home({ ready = true }: { ready?: boolean }) {
       let full = ""
       let unspoken = ""
       try {
-        for await (const fragment of api.chat(turns, undefined, controller.signal)) {
+        for await (const fragment of api.chat(turns, name, controller.signal)) {
           full += fragment
           unspoken += fragment
           const { sentences, rest: remainder } = takeSentences(unspoken)
@@ -125,7 +121,7 @@ export function Home({ ready = true }: { ready?: boolean }) {
         }
       }
     },
-    [voice]
+    [voice, name]
   )
 
   // You started talking again after finishing, before he'd said a word: withdraw

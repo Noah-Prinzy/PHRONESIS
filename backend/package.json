@@ -12,11 +12,14 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
+    "better-auth": "^1.7.6",
     "hono": "^4.13.9",
+    "pg": "^8.23.0",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "@types/pg": "^8.23.1",
     "dbmate": "^2.36.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

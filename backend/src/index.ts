@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import postgres from 'postgres'
 import { env } from './env.js'
+import { auth } from './auth/auth.js'
 import { conversation } from './realtime/conversation.js'
 
 const sql = env.databaseUrl ? postgres(env.databaseUrl, { max: 5, connect_timeout: 3 }) : null
@@ -28,7 +29,13 @@ async function engineStatus(): Promise<'ok' | 'down'> {
 
 const app = new Hono()
 
-app.use('*', cors())
+// Credentials (the sign-in cookie) need named origins, not "*".
+app.use('*', cors({ origin: env.webOrigins, credentials: true }))
+
+// Sign-in: phone number and code, or Google.
+app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
+// What the apps should offer on the sign-in screen.
+app.get('/auth-config', (c) => c.json({ google: env.google !== null }))
 
 // The one place every client asks "is Phronesis up?": the backend itself,
 // the database it owns, and the AI engine it relays to.

@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: phronesis
       POSTGRES_PASSWORD: phronesis
       POSTGRES_DB: phronesis
-    ports: ["5432:5432"]
+    ports: ["5433:5432"] # 5432 is often taken by a local PostgreSQL
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U phronesis"]
