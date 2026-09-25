@@ -131,3 +131,68 @@
     @apply font-sans;
     }
 }
+/* ---------- Phronesis: his words, his presence ---------- */
+
+/* A word arrives out of a slight blur as he says it. */
+@keyframes ph-materialize {
+  from { opacity: 0; filter: blur(7px); transform: translateY(0.3em); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+.ph-word { display: inline-block; animation: ph-materialize 0.38s ease-out both; }
+
+/* A finished sentence steps back, then dissolves upwards when the next one ends. */
+.ph-sentence { transition: opacity 0.7s, filter 0.7s, transform 0.7s; text-wrap: pretty; }
+/* 60% keeps a fading sentence above 4.5:1 contrast in both modes. */
+.ph-sentence[data-state="prev"] { opacity: 0.6; }
+.ph-sentence[data-state="gone"] { opacity: 0; filter: blur(8px); transform: translateY(-1rem); }
+.ph-captions[data-rest] .ph-sentence { opacity: 0.6; }
+
+/*
+ * The room. His presence is a horizon of light: it rises from the bottom of the
+ * screen and curves up both sides, never a frame round the edge. Soft white
+ * while you speak, emerald while he does. JavaScript sets, every frame:
+ *   --h     how high it rises (0-1)       --la    how strong it is (0-1)
+ *   --lmix  0 = his emerald, 1 = your white
+ */
+.ph-room {
+  --h: 0;
+  --la: 0.2;
+  --lmix: 0;
+  --em-rgb: 0 188 127;
+  --you-rgb: 244 247 247;
+  --grain: 0.35;
+  --lc: color-mix(in oklab, rgb(var(--you-rgb)) calc(var(--lmix) * 100%), rgb(var(--em-rgb)));
+  background:
+    radial-gradient(45% 35% at 50% 40%, color-mix(in oklab, var(--brand) 5%, transparent), transparent 70%),
+    var(--background);
+}
+.ph-room::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--grain);
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+}
+.ph-room::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    /* the horizon along the bottom */
+    radial-gradient(75% calc(10% + var(--h) * 28%) at 50% 100%, color-mix(in oklab, var(--lc) calc(var(--la) * 70%), transparent), transparent),
+    /* rising up the left and right sides, feathered and rounded */
+    radial-gradient(calc(5% + var(--h) * 7%) calc(22% + var(--h) * 58%) at 0% 100%, color-mix(in oklab, var(--lc) calc(var(--la) * 60%), transparent), transparent),
+    radial-gradient(calc(5% + var(--h) * 7%) calc(22% + var(--h) * 58%) at 100% 100%, color-mix(in oklab, var(--lc) calc(var(--la) * 60%), transparent), transparent);
+}
+
+/* On a white screen: deeper emerald, a darker "you" tone, and less grain, so the light still shows. */
+:root:not(.dark) .ph-room { --em-rgb: 0 122 85; --you-rgb: 70 86 92; --grain: 0.12; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-word { animation: none; }
+  .ph-sentence { transition: opacity 0.3s; }
+  .ph-sentence[data-state="gone"] { filter: none; transform: none; }
+}

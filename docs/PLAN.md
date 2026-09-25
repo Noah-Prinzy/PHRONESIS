@@ -6,7 +6,7 @@ Decisions made while planning the rebuild (24 Sep 2026). This is the source of t
 
 Phronesis is a JARVIS for your car: a calm, capable presence that is already there when you open the app, speaks first, notices problems before you do, and acts for you. He addresses you by your first name.
 
-He is **not a figure**. There is no orb, face or avatar: **the interface is him**. His presence is a voice line at the bottom of the screen (flat when idle, bars when listening, a wave when speaking), and the screen assembles around what he is saying. A glowing screen edge is the alternative we will try once the voice line runs in the real app.
+He is **not a figure**. There is no orb, face or avatar: **the interface is him**. His presence is a voice line at the bottom of the screen and a **horizon of light** that rises from the bottom and curves up the sides: soft white, lifting with your voice, while you speak; emerald, lifting with his, while he replies. No frame round the screen, nothing circling. His words materialize word by word in time with his voice and dissolve when he moves on; the screen assembles around what he is saying. No background photos: ambient light and fine grain only.
 
 The four things that make him JARVIS, all in the first version:
 
@@ -98,6 +98,7 @@ PHRONESIS/
 ## Voice
 
 - **Hearing you:** the phone's own on-device speech recognition (browser speech recognition on web) — instant, no data, works on a weak signal.
+- **Patience:** he decides when you have finished, not the browser. He waits through pauses: 2 seconds of silence by default (Quick 1.2 s, Patient 3 s), 3.5 seconds when you stop mid-thought ("when…", "and", "um"). The light draws down as he gets ready; tapping the line sends at once; talking again before his first word takes the floor back.
 - **Speaking:** Microsoft's "Andrew" neural voice via `msedge-tts` — free and natural, but an unofficial route to Microsoft's service, so the engine keeps the voice behind one setting.
 
 ## Open decisions

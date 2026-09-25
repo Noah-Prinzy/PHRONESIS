@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { takeSentences } from './conversation'
+import { soundsUnfinished, takeSentences } from './conversation'
 
 describe('takeSentences', () => {
   it('takes finished sentences and keeps the unfinished rest', () => {
@@ -22,5 +22,20 @@ describe('takeSentences', () => {
 
   it('handles questions, exclamations and ellipses', () => {
     expect(takeSentences('Stop! Is it hot? Well... maybe ').sentences).toEqual(['Stop!', 'Is it hot?', 'Well...'])
+  })
+})
+
+describe('soundsUnfinished', () => {
+  it('hears a pause mid-thought', () => {
+    expect(soundsUnfinished('It makes a noise when')).toBe(true)
+    expect(soundsUnfinished('and then the, um')).toBe(true)
+    expect(soundsUnfinished('It started last week and')).toBe(true)
+    expect(soundsUnfinished('The noise is like…')).toBe(true)
+  })
+
+  it('hears a finished thought', () => {
+    expect(soundsUnfinished('It makes a noise when I turn left at speed')).toBe(false)
+    expect(soundsUnfinished('My brakes squeal')).toBe(false)
+    expect(soundsUnfinished('')).toBe(false)
   })
 })

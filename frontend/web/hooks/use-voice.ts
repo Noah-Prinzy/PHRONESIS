@@ -1,17 +1,35 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { api } from "@/lib/api"
 
-/** Play one clip; settles when it ends, fails, or is stopped. */
-function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
+/** Roughly how long a sentence takes to say, for when there is no audio to measure. */
+const readingTime = (text: string) => Math.max(900, text.split(/\s+/).length * 280)
+
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const id = setTimeout(done, ms)
+    function done() {
+      clearTimeout(id)
+      signal.removeEventListener("abort", done)
+      resolve()
+    }
+    signal.addEventListener("abort", done)
+  })
+
+/** Play one clip. Reports its length the moment it starts; settles when it ends, fails, or is stopped. */
+function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal, onStart: (ms: number) => void) {
+  return new Promise<void>((resolve) => {
     const url = URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" }))
     const done = () => {
-      el.onended = null
+      el.onended = el.onplaying = null
       signal.removeEventListener("abort", done)
       URL.revokeObjectURL(url)
       resolve()
+    }
+    el.onplaying = () => {
+      el.onplaying = null
+      onStart(Number.isFinite(el.duration) ? el.duration * 1000 : 0)
     }
     el.onended = done
     signal.addEventListener("abort", done)
@@ -25,16 +43,24 @@ function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal): P
  * audio is fetched straight away and played in order, so he starts speaking
  * while the rest of the reply is still being written.
  *
- * `level()` is how loud he is right now (0–1), for the voice line.
+ * `onSentence(text, ms)` fires as each sentence starts being spoken, with how
+ * long it lasts, so the captions can reveal its words in time with his voice.
+ * If the voice fails, the sentence is still shown, at reading pace.
+ *
+ * `level()` is how loud he is right now (0–1), for the voice line and the glow.
  */
-export function useVoice() {
+export function useVoice(onSentence: (text: string, ms: number) => void) {
   const [speaking, setSpeaking] = useState(false)
-  const queue = useRef<Promise<ArrayBuffer | null>[]>([])
+  const queue = useRef<{ text: string; audio: Promise<ArrayBuffer | null> }[]>([])
   const playing = useRef(false)
   const abort = useRef(new AbortController())
   const audio = useRef<HTMLAudioElement | null>(null)
   const analyser = useRef<AnalyserNode | null>(null)
   const samples = useRef<Uint8Array<ArrayBuffer> | null>(null)
+  const onSentenceRef = useRef(onSentence)
+  useEffect(() => {
+    onSentenceRef.current = onSentence
+  })
 
   const element = useCallback(() => {
     if (audio.current) return audio.current
@@ -59,11 +85,22 @@ export function useVoice() {
     if (playing.current) return
     const signal = abort.current.signal
     playing.current = true
-    setSpeaking(true)
+    // "Speaking" starts when his voice does, not while the first clip is still loading.
+    const begin = (text: string, ms: number) => {
+      setSpeaking(true)
+      onSentenceRef.current(text, ms)
+    }
     while (queue.current.length) {
-      const buffer = await queue.current.shift()
+      const { text, audio: pending } = queue.current.shift()!
+      const buffer = await pending
       if (signal.aborted) return // stop() has already reset everything
-      if (buffer) await play(element(), buffer, signal)
+      if (buffer) {
+        await play(element(), buffer, signal, (ms) => begin(text, ms || readingTime(text)))
+      } else {
+        const ms = readingTime(text)
+        begin(text, ms)
+        await wait(ms, signal)
+      }
       if (signal.aborted) return
     }
     playing.current = false
@@ -71,8 +108,8 @@ export function useVoice() {
   }, [element])
 
   const say = useCallback(
-    (sentence: string) => {
-      queue.current.push(api.speak(sentence, abort.current.signal).catch(() => null))
+    (text: string) => {
+      queue.current.push({ text, audio: api.speak(text, abort.current.signal).catch(() => null) })
       void drain()
     },
     [drain]

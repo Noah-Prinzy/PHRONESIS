@@ -18,7 +18,9 @@ export const en = {
   },
   voice: {
     tapToTalk: 'Tap the line to talk',
-    listening: 'Listening · tap to stop',
+    listening: 'Listening',
+    pausing: 'Still listening · take your time',
+    finishing: 'Answering when you’re done · tap to send now',
     thinking: 'Thinking',
     speaking: 'Tap the line to cut in',
     notSupported: 'Voice input isn’t available in this browser. Type instead.',

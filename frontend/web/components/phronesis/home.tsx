@@ -6,9 +6,11 @@ import { en, takeSentences, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { useSpeechRecognition } from "@/hooks/use-speech-recognition"
+import { useMediaQuery } from "@/hooks/use-media-query"
+import { PATIENCE_MS, useSpeechRecognition, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
+import { Captions, Sentence, type Spoken } from "./captions"
 import { VoiceLine, type Presence } from "./voice-line"
 
 function partOfDay(): keyof typeof en.greeting {
@@ -17,23 +19,58 @@ function partOfDay(): keyof typeof en.greeting {
 }
 const noSubscription = () => () => {}
 
-/** Home: him. Everything happens here, in conversation. */
+/** After he finishes, his last words stay readable for a moment, then step back. */
+const REST_AFTER_MS = 2200
+
+let nextId = 0
+
+/** The patience setting; it moves to Account once that page exists. */
+function readPatience(): Patience {
+  try {
+    const v = localStorage.getItem("ph-patience")
+    return v && v in PATIENCE_MS ? (v as Patience) : "normal"
+  } catch {
+    return "normal"
+  }
+}
+
+/**
+ * Home: him. Everything happens here, in conversation.
+ *
+ * Phone: his words sit in the lower third, near your thumb. Tablet: larger, to
+ * the left, leaving room for what he shows you. Desktop: centred like film
+ * subtitles. On every size the room's light and the screen's edge respond to
+ * his voice.
+ */
 export function Home() {
   const [history, setHistory] = useState<Turn[]>([])
-  const [reply, setReply] = useState("")
+  const [spoken, setSpoken] = useState<Spoken[]>([])
+  const [rest, setRest] = useState(false)
   const [streaming, setStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState("")
+  const room = useRef<HTMLElement>(null)
   const inFlight = useRef<AbortController | null>(null)
+  // Requests you took back by carrying on talking before he answered.
+  const withdrawn = useRef(new WeakSet<AbortController>())
+  const [patience] = useState<Patience>(() => (typeof window === "undefined" ? "normal" : readPatience()))
   const historyRef = useRef(history)
   useEffect(() => {
     historyRef.current = history
   })
 
-  const voice = useVoice()
+  const wide = useMediaQuery("(min-width: 768px)")
   // Rendered as "evening" on the server, then the visitor's own time of day.
   const greeting = en.greeting[useSyncExternalStore(noSubscription, partOfDay, () => "evening" as const)]
+
+  // Captions follow his voice: a sentence appears when he starts saying it.
+  const voice = useVoice(
+    useCallback((text: string, ms: number) => {
+      setRest(false)
+      setSpoken((s) => [...s, { id: nextId++, text, ms }].slice(-4))
+    }, [])
+  )
 
   const send = useCallback(
     async (text: string) => {
@@ -45,7 +82,8 @@ export function Home() {
       const before = historyRef.current
       const turns: Turn[] = [...before, { role: "user", content: text }]
       setHistory(turns)
-      setReply("")
+      setSpoken([])
+      setRest(false)
       setError(null)
       setStreaming(true)
 
@@ -55,15 +93,17 @@ export function Home() {
         for await (const fragment of api.chat(turns, undefined, controller.signal)) {
           full += fragment
           unspoken += fragment
-          setReply(full)
-          const { sentences, rest } = takeSentences(unspoken)
-          unspoken = rest
+          const { sentences, rest: remainder } = takeSentences(unspoken)
+          unspoken = remainder
           sentences.forEach(voice.say)
         }
         if (unspoken.trim()) voice.say(unspoken.trim())
         setHistory([...turns, { role: "assistant", content: full }])
       } catch {
-        if (controller.signal.aborted) {
+        if (withdrawn.current.has(controller)) {
+          // You carried on before he answered: your turn isn't over, so it isn't sent yet.
+          setHistory(before)
+        } else if (controller.signal.aborted) {
           // You cut in. What he'd already said stays part of the conversation.
           if (full) setHistory([...turns, { role: "assistant", content: full }])
         } else if (full) {
@@ -72,7 +112,6 @@ export function Home() {
         } else {
           // Nothing arrived: take your turn back so you can simply try again.
           setHistory(before)
-          setReply("")
           setError(en.errors.unreachable)
         }
       } finally {
@@ -85,7 +124,26 @@ export function Home() {
     [voice]
   )
 
-  const hearing = useSpeechRecognition(send)
+  // You started talking again after finishing, before he'd said a word: withdraw
+  // the request and hand back what you'd said, so you carry on from there.
+  const resume = useCallback((): string | null => {
+    const controller = inFlight.current
+    if (!controller) return null
+    withdrawn.current.add(controller)
+    controller.abort()
+    voice.stop()
+    setSpoken([])
+    const last = historyRef.current.at(-1)
+    return last?.role === "user" ? last.content : ""
+  }, [voice])
+
+  const hearing = useSpeechRecognition({ onFinal: send, onResume: resume, patience })
+
+  // Once he starts answering, the floor is his: stop watching for you to carry on.
+  const { endGrace } = hearing
+  useEffect(() => {
+    if (spoken.length > 0) endGrace()
+  }, [spoken.length, endGrace])
 
   const presence: Presence = hearing.listening
     ? "listening"
@@ -95,8 +153,15 @@ export function Home() {
         ? "thinking"
         : "idle"
 
+  useEffect(() => {
+    if (presence !== "idle" || spoken.length === 0) return
+    const id = setTimeout(() => setRest(true), REST_AFTER_MS)
+    return () => clearTimeout(id)
+  }, [presence, spoken.length])
+
   const onLine = () => {
-    if (hearing.listening) return hearing.stop()
+    // While you're talking, a tap means "I'm done": send it now.
+    if (hearing.listening) return hearing.sendNow()
     // Tapping while he talks or thinks cuts him off and hands you the floor.
     inFlight.current?.abort()
     voice.stop()
@@ -116,7 +181,11 @@ export function Home() {
   const started = history.length > 0 || streaming
   const hint =
     presence === "listening"
-      ? en.voice.listening
+      ? hearing.stage === "pausing"
+        ? en.voice.pausing
+        : hearing.stage === "finishing"
+          ? en.voice.finishing
+          : en.voice.listening
       : presence === "speaking"
         ? en.voice.speaking
         : presence === "thinking"
@@ -126,14 +195,14 @@ export function Home() {
             : en.voice.notSupported
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-4 pt-6 pb-6 sm:px-6">
-      <header className="flex items-center justify-between">
+    <main ref={room} className="ph-room relative flex min-h-svh flex-col">
+      <header className="flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
         <span className="font-heading text-[0.8125rem] font-semibold tracking-[0.18em] text-brand">PHRONESIS</span>
         <Sheet>
           <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
             <RiFileListLine />
           </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[80svh]">
+          <SheetContent side={wide ? "right" : "bottom"} className={wide ? "" : "max-h-[80svh]"}>
             <SheetHeader>
               <SheetTitle>{en.transcript.title}</SheetTitle>
             </SheetHeader>
@@ -152,31 +221,50 @@ export function Home() {
         </Sheet>
       </header>
 
-      <section aria-live="polite" className="flex flex-1 flex-col justify-center gap-4 py-10">
+      {/* The stage. Phone: lower third. Tablet: left, large. Desktop: centred subtitles. */}
+      <section
+        aria-live="polite"
+        className="mx-auto flex w-full flex-1 flex-col justify-end gap-4 px-6 pt-10 pb-8 md:max-w-3xl md:justify-center md:px-14 xl:max-w-[860px] xl:items-center xl:text-center"
+      >
         {hearing.listening ? (
-          <p className="font-heading text-3xl leading-snug font-medium">
-            {hearing.interim || <span className="text-muted-foreground">{en.greeting.ask}</span>}
+          <p className="font-heading text-[1.625rem] leading-snug font-medium md:text-4xl xl:text-[2.5rem]">
+            {hearing.interim ? (
+              <Sentence text={hearing.interim} className="inline" />
+            ) : (
+              <span className="text-muted-foreground">{en.greeting.ask}</span>
+            )}
             <span className="text-brand">|</span>
           </p>
         ) : !started ? (
           <>
-            <p className="font-heading text-4xl leading-tight font-semibold">{greeting}</p>
-            <p className="text-lg text-muted-foreground">{en.greeting.ask}</p>
+            <Sentence
+              text={greeting}
+              ms={400}
+              className="font-heading text-4xl leading-tight font-semibold md:text-6xl xl:text-7xl"
+            />
+            <Sentence text={en.greeting.ask} ms={700} className="text-lg text-muted-foreground md:text-2xl" />
             {error && <p className="text-sm text-destructive">{error}</p>}
           </>
         ) : (
           <>
-            {lastUser && <p className="text-sm leading-relaxed text-muted-foreground">{lastUser.content}</p>}
-            <p className="text-xl leading-relaxed font-medium">
-              {reply || (streaming ? <span className="text-muted-foreground">…</span> : null)}
-            </p>
+            {lastUser && (
+              <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
+                <span className="mr-2 text-[0.625rem] font-semibold tracking-widest uppercase">{en.transcript.you}</span>
+                {lastUser.content}
+              </p>
+            )}
+            <Captions
+              spoken={spoken}
+              rest={rest}
+              className="text-[1.375rem] leading-snug font-medium md:text-3xl md:leading-snug xl:text-[2.375rem] xl:leading-tight"
+            />
             {error && <p className="text-sm text-destructive">{error}</p>}
           </>
         )}
       </section>
 
       {!started && !hearing.listening && (
-        <div className="flex flex-col gap-2 pb-5">
+        <div className="mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
           <Button variant="outline" size="lg" className="justify-start" onClick={() => void send(en.suggestions.problem)}>
             {en.suggestions.problem}
           </Button>
@@ -187,7 +275,7 @@ export function Home() {
       )}
 
       {typing && (
-        <form onSubmit={submitDraft} className="flex items-center gap-3 pb-4">
+        <form onSubmit={submitDraft} className="mx-auto flex w-full items-center gap-3 px-4 pb-4 md:max-w-2xl">
           <Input
             autoFocus
             value={draft}
@@ -202,8 +290,8 @@ export function Home() {
         </form>
       )}
 
-      <div className="flex flex-col items-center gap-2">
-        <div className="flex w-full items-center gap-3">
+      <footer className="flex flex-col items-center gap-2 px-4 pb-6 md:pb-8">
+        <div className="flex w-full items-center justify-center gap-3">
           <Button
             variant="outline"
             size="icon-lg"
@@ -219,14 +307,14 @@ export function Home() {
             aria-label={
               presence === "listening" ? en.controls.stop : presence === "idle" ? en.controls.talk : en.controls.interrupt
             }
-            className="flex h-14 flex-1 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="flex h-14 flex-1 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-[620px]"
           >
-            <VoiceLine presence={presence} level={voice.level} />
+            <VoiceLine presence={presence} level={voice.level} listenLevel={hearing.level} quiet={hearing.quiet} room={room} />
           </button>
-          <span className="size-11" aria-hidden="true" />
+          <span className="size-11 shrink-0" aria-hidden="true" />
         </div>
         <p className="text-xs text-muted-foreground">{hint}</p>
-      </div>
+      </footer>
     </main>
   )
 }
