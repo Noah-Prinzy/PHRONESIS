@@ -56,7 +56,8 @@ const noSubscription = () => () => {}
 export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolean }) {
   // null on the server; on the client, whether this browser has seen the intro before.
   const seen = useSyncExternalStore(noSubscription, readSeen, () => null)
-  const [started, setStarted] = useState(false)
+  // checking: seeing whether the browser will play sound without a tap · gate: it won't, so we ask for one · running
+  const [stage, setStage] = useState<"checking" | "gate" | "running">("checking")
   const doneRef = useRef(false)
   const anims = useRef<Animation[]>([])
   const audio = useRef<HTMLAudioElement | null>(null)
@@ -93,15 +94,31 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
     finish()
   }, [finish])
 
-  // Reduced motion: no intro at all.
-  useEffect(() => {
-    if (seen === null) return
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish()
-  }, [seen, finish])
-
-  // Later launches start straight away; the first waits for a tap, so the browser lets it play sound.
   const first = seen === false
-  const shouldRun = seen !== null && (started || seen === true)
+  // One sound for the whole intro, created once (React runs effects twice in development).
+  const soundFor = useCallback(() => {
+    if (!audio.current) audio.current = new Audio(first ? "/sounds/intro.mp3" : "/sounds/intro-short.mp3")
+    return audio.current
+  }, [first])
+
+  // Browsers only play sound after you've tapped the page. Try straight away: if the browser
+  // allows it, the intro starts with sound; if it refuses, ask for one tap rather than play silent.
+  useEffect(() => {
+    if (seen === null || doneRef.current) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return finish() // no intro at all
+    soundFor().play().then(
+      () => setStage("running"),
+      () => setStage("gate")
+    )
+  }, [seen, finish, soundFor])
+
+  // The tap: start the sound inside it (the strictest browsers require that), then the picture.
+  const begin = () => {
+    soundFor().play().catch(() => {})
+    setStage("running")
+  }
+
+  const shouldRun = seen !== null && stage === "running"
 
   useEffect(() => {
     if (!shouldRun || doneRef.current) return
@@ -133,9 +150,10 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
       anims.current.push(el.animate(frames, { fill: "forwards", easing: "cubic-bezier(.2,.8,.2,1)", ...opts }))
     }
 
-    // Sound, if the browser allows it.
-    const sound = new Audio(first ? "/sounds/intro.mp3" : "/sounds/intro-short.mp3")
-    audio.current = sound
+    // Line the sound up with the first frame of the picture. It's already allowed to play (either
+    // the browser said yes, or you tapped), so this also restarts it if anything paused it.
+    const sound = soundFor()
+    sound.currentTime = 0
     sound.play().catch(() => {})
 
     const start = first ? big.t : back.t
@@ -193,7 +211,7 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
       // Home's greeting. Only a skip, or leaving before the intro ends, stops it early.
       if (!doneRef.current) sound.pause()
     }
-  }, [shouldRun, first, finish])
+  }, [shouldRun, first, finish, soundFor])
 
   // Escape skips, like a tap.
   useEffect(() => {
@@ -212,11 +230,11 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
       style={{ opacity: leaving ? 0 : 1, pointerEvents: leaving ? "none" : undefined }}
       onClick={shouldRun ? skip : undefined}
     >
-      {first && !started ? (
-        // First visit: one tap starts the intro with its sound (browsers block sound until you tap).
+      {stage === "checking" ? null : stage === "gate" ? (
+        // The browser won't play sound until you tap: one tap starts the intro with its sound.
         <button
           type="button"
-          onClick={() => setStarted(true)}
+          onClick={begin}
           className="flex h-full w-full flex-col items-center justify-center gap-6 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
           autoFocus
         >
