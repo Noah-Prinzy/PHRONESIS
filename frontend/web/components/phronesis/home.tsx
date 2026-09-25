@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/hooks/use-media-query"
 import { PATIENCE_MS, useSpeechRecognition, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
+import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { VoiceLine, type Presence } from "./voice-line"
 
@@ -197,7 +198,7 @@ export function Home() {
   return (
     <main ref={room} className="ph-room relative flex min-h-svh flex-col">
       <header className="flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
-        <span className="font-heading text-[0.8125rem] font-semibold tracking-[0.18em] text-brand">PHRONESIS</span>
+        <Wordmark className="h-5 w-auto text-foreground md:h-6" />
         <Sheet>
           <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
             <RiFileListLine />

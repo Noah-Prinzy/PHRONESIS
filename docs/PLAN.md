@@ -64,6 +64,7 @@ Plans and prices are configuration, not code.
 - **The shadcn preset `b5ptCtGbNj`, used fully:** style `base-sera` (square corners, uppercase tracked buttons and badges, uppercase Oxanium card titles, underline inputs), base colour `mist`, theme `emerald`, **Oxanium** headings, **Raleway** body, **Remix** icons, inverted-translucent menus.
 - **Light and dark mode** everywhere, following the system by default.
 - **One addition to the preset: `brand`**, the emerald used for text and his voice line. In light it is `primary`; in dark it is the preset's `chart-2`, because dark `primary` is too dim to read as text.
+- **Logo:** the **cut Φ** mark (the first letter of φρόνησις: a wheel on its axle, an eye with its line of sight) and the **PHRΦNESIS** wordmark. Files and rules: [docs/brand](brand/README.md). Directions and variations: https://claude.ai/artifact/XEpTk8DEDdNq7bfjKm6C4G
 - Mockups: https://claude.ai/artifact/2QpiRefPXZi5ppzGTD99Ge
 
 ## The AI

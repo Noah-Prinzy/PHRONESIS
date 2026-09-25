@@ -21,6 +21,21 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "phronesis"
+    "scheme": "phronesis",
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#090b0c",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#090b0c"
+          }
+        }
+      ]
+    ]
   }
 }
