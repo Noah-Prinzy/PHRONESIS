@@ -48,5 +48,20 @@ services:
       migrate: { condition: service_completed_successfully }
       ai-engine: { condition: service_started }
 
+  # Scheduled R batch jobs: refresh listings + knowledge, rebuild training
+  # sets. Off the live path (docs/PLAN.md). Refresh cadence in hours.
+  data-pipeline:
+    build:
+      context: ./ai-engine/data/R
+    environment:
+      DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis
+      REFRESH_HOURS: ${REFRESH_HOURS:-24}
+      TRAINING_DIR: /training
+    volumes:
+      - training-data:/training
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
 volumes:
   pgdata:
+  training-data:
