@@ -209,7 +209,9 @@ export function Tray({
 }
 
 /** What you showed him, pinned above his answer. */
-export function Pinned({ shown }: { shown: Shown[] }) {
+export function Pinned({ shown: all }: { shown: Shown[] }) {
+  // Photos and recordings from an earlier visit weren't kept, so only what's still here is pinned.
+  const shown = all.filter((s) => s.url)
   const visual = shown.find((s) => s.kind !== "sound")
   const sounds = shown.filter((s) => s.kind === "sound")
   return (

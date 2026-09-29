@@ -9,6 +9,7 @@ dependencies = [
   "pydantic-settings>=2.6",
   "httpx>=0.28.1",
   "edge-tts>=7.2.8",
+  "asyncpg>=0.31.0",
 ]
 
 [dependency-groups]

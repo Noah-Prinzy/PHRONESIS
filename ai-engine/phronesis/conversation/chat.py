@@ -1,34 +1,37 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import Any
 
+from phronesis import tools
 from phronesis.conversation import model as llm
 from phronesis.conversation.persona import system_prompt
 from phronesis.settings import settings
+from phronesis.tools.garages import KAMPALA
 
 BUSY_RETRY_SECONDS = 1.5
+# He may act a few times in one reply (remember the car, then show his finding), but not forever.
+MAX_TOOL_ROUNDS = 4
 
 
-async def reply(history: list[dict[str, str]], name: str | None) -> AsyncIterator[str]:
-    """Stream Phronesis' reply to the conversation so far.
+async def _one_round(messages: list[dict[str, Any]]) -> AsyncIterator[llm.Event]:
+    """One pass of the model, falling back to the next model only if it fails before saying anything.
 
-    Falls back to the next model only if the current one fails before saying
-    anything. Once text has gone out, a failure is raised instead: restarting
-    on another model would make him say the start of his reply twice.
-
-    A busy model (rate-limited) gets one more try after a short pause first,
-    because free models are often busy for only a moment.
+    Once text has gone out, a failure is raised instead: restarting on another
+    model would make him say the start of his reply twice. A busy model
+    (rate-limited) gets one more try after a short pause first, because free
+    models are often busy for only a moment.
     """
-    messages = [{"role": "system", "content": system_prompt(name)}, *history]
     models = [settings.model_name, *settings.fallback_models]
     last_error: Exception | None = None
-
     for model in models:
         for attempt in range(2):
             started = False
             try:
-                async for fragment in llm.stream_reply(messages, model):
+                async for event in llm.stream_turn(messages, model, tools.SCHEMAS):
                     started = True
-                    yield fragment
+                    yield event
                 return
             except llm.ModelBusy as err:
                 if started:
@@ -41,5 +44,80 @@ async def reply(history: list[dict[str, str]], name: str | None) -> AsyncIterato
                     raise
                 last_error = err
                 break
-
     raise last_error or llm.ModelError("No model is configured")
+
+
+class Unbracketed:
+    """Drops anything in square or curly brackets from his words as they stream. Notes on
+    what he showed or booked live in square brackets in the conversation, and models
+    sometimes copy them, or leak a scrap of a tool call ("}"), into what they say. Nothing
+    he says aloud ever needs brackets."""
+
+    def __init__(self) -> None:
+        self.depth = 0
+
+    def __call__(self, fragment: str) -> str:
+        out = []
+        for ch in fragment:
+            if ch in "[{":
+                self.depth += 1
+            elif ch in "]}":
+                self.depth = max(0, self.depth - 1)
+            elif not self.depth:
+                out.append(ch)
+        return "".join(out)
+
+
+async def reply(
+    history: list[dict[str, str]], name: str | None, user_id: str | None = None
+) -> AsyncIterator[dict[str, Any]]:
+    """Stream Phronesis' reply as events: {"delta": words}, {"card": what to draw}, and
+    {"memo": a note to keep in the conversation, for the model's later turns}."""
+    now = datetime.now(KAMPALA)
+    car_id, car = await tools.load_car(user_id)
+    ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": system_prompt(name, car, now)},
+        *history,
+    ]
+
+    spoken = Unbracketed()
+    for _ in range(MAX_TOOL_ROUNDS):
+        said = ""
+        calls: list[llm.ToolCall] = []
+        async for kind, value in _one_round(messages):
+            if kind == "text":
+                said += value
+                if words := spoken(value):
+                    yield {"delta": words}
+            else:
+                calls = value
+        if not calls:
+            return
+        messages.append(
+            {
+                "role": "assistant",
+                "content": said or None,
+                "tool_calls": [
+                    {
+                        "id": c.id,
+                        "type": "function",
+                        "function": {"name": c.name, "arguments": c.arguments},
+                    }
+                    for c in calls
+                ],
+            }
+        )
+        for call in calls:
+            outcome = await tools.run(call.name, call.arguments, ctx)
+            if outcome.card:
+                yield {"card": outcome.card}
+            if outcome.memo:
+                yield {"memo": outcome.memo}
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(outcome.result, default=str),
+                }
+            )

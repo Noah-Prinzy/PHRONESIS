@@ -1,6 +1,6 @@
 import json
 from collections.abc import AsyncIterator
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import unquote
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -21,7 +21,10 @@ app = FastAPI(title="Phronesis AI engine")
 @app.get("/health")
 def health() -> dict[str, str | bool]:
     # The engine is the only service that talks to the model; report whether one is configured.
-    return {"status": "ok", "model_configured": bool(settings.model_name and settings.model_api_key)}
+    return {
+        "status": "ok",
+        "model_configured": bool(settings.model_name and settings.model_api_key),
+    }
 
 
 class Turn(BaseModel):
@@ -33,15 +36,19 @@ class Turn(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[Turn] = Field(min_length=1, max_length=60)
     name: str | None = Field(default=None, max_length=60)
+    # Set by the backend from the signed-in session; the engine is never reached directly.
+    user_id: str | None = Field(default=None, max_length=100)
 
 
-def sse(payload: dict[str, str] | str) -> str:
-    return f"data: {payload if isinstance(payload, str) else json.dumps(payload)}\n\n"
+def sse(payload: dict[str, Any] | str) -> str:
+    body = payload if isinstance(payload, str) else json.dumps(payload, default=str)
+    return f"data: {body}\n\n"
 
 
 @app.post("/chat")
 async def chat(req: ChatRequest) -> StreamingResponse:
-    """Stream his reply as server-sent events: {"delta": ...} fragments, then [DONE].
+    """Stream his reply as server-sent events, then [DONE]: {"delta": words}, {"card": something
+    to draw}, {"memo": a note the app keeps in the conversation for his later turns}.
 
     A failure arrives as {"error": ...} instead of [DONE], so the client can tell
     an interrupted reply from a finished one.
@@ -50,8 +57,8 @@ async def chat(req: ChatRequest) -> StreamingResponse:
 
     async def events() -> AsyncIterator[str]:
         try:
-            async for fragment in reply(history, req.name):
-                yield sse({"delta": fragment})
+            async for event in reply(history, req.name, req.user_id):
+                yield sse(event)
         except ModelError as err:
             yield sse({"error": str(err)})
             return

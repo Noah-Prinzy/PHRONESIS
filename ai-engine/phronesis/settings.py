@@ -20,11 +20,17 @@ class Settings(BaseSettings):
     model_name: str = ""
     model_api_key: str = ""
     # Tried in order when the main model fails before saying anything. Comma-separated in .env.
-    fallback_models: Annotated[list[str], NoDecode] = ["google/gemma-4-26b-a4b-it", "qwen/qwen3.8-27b:free"]
+    fallback_models: Annotated[list[str], NoDecode] = [
+        "google/gemma-4-26b-a4b-it",
+        "qwen/qwen3.8-27b:free",
+    ]
     # Hearing you: Gemini models that listen to the recording, straight from Google with a
     # Google AI Studio key (free tier). All are asked at once; the first answer wins.
     google_ai_api_key: str = ""
-    hearing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    hearing_models: Annotated[list[str], NoDecode] = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+    ]
     # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
     observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
     # His voice, also one setting.

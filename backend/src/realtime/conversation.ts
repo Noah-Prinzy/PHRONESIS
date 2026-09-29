@@ -1,13 +1,21 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { env } from '../env.js'
+import { firstName, signedIn, type SignedIn } from '../auth/signed-in.js'
 
 /**
  * Talking to Phronesis. The apps never reach the engine directly: every turn
- * comes through here, which is where sign-in, plans and rate limits will sit.
- * For now it relays the request and streams the engine's answer straight back.
+ * comes through here, which is where sign-in, plans and rate limits sit. It
+ * relays the request and streams the engine's answer straight back.
+ *
+ * Talking, hearing and looking need you signed in (they cost model time, and he
+ * acts on your account). His voice doesn't: onboarding uses it before sign-in.
  */
-export const conversation = new Hono()
+export const conversation = new Hono<SignedIn>()
+
+conversation.use('/chat', signedIn)
+conversation.use('/transcribe', signedIn)
+conversation.use('/observe', signedIn)
 
 // Turns are small; recordings of what you said are larger.
 conversation.use('/chat', bodyLimit({ maxSize: 256 * 1024 }))
@@ -36,11 +44,18 @@ async function relay(
 }
 
 // If the person interrupts, the app aborts the request and the abort reaches the engine.
-conversation.post('/chat', async (c) => relay('/chat', await c.req.text(), c.req.raw.signal))
+// The engine learns who you are from here, never from the app.
+conversation.post('/chat', async (c) => {
+  const user = c.get('user')
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  if (!body) return c.json({ error: 'Expected JSON' }, 400)
+  const turn = { ...body, user_id: user.id, name: firstName(user.name) ?? null }
+  return relay('/chat', JSON.stringify(turn), c.req.raw.signal)
+})
 conversation.post('/speak', async (c) => relay('/speak', await c.req.text(), c.req.raw.signal))
 
 // Media goes to the engine as raw bytes, with its description in the query and headers.
-async function relayMedia(c: Context, path: string, query: Record<string, string>, header: string) {
+async function relayMedia(c: Context<SignedIn>, path: string, query: Record<string, string>, header: string) {
   const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString()
   const value = c.req.header(header)
   return relay(`${path}?${params}`, await c.req.arrayBuffer(), c.req.raw.signal, {

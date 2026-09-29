@@ -1,0 +1,58 @@
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { signedIn, type SignedIn } from '../auth/signed-in.js'
+import { sql } from '../db.js'
+
+/**
+ * Your own things: the car he looks after, the bookings he made, and your
+ * conversation with him, so it's still there when you come back.
+ */
+export const me = new Hono<SignedIn>()
+
+me.use('*', signedIn)
+me.use('*', async (c, next) => {
+  if (!sql) return c.json({ error: 'No database' }, 503)
+  await next()
+})
+
+me.get('/car', async (c) => {
+  const [car] = await sql!`
+    select make, model, year, engine, fuel from car
+    where user_id = ${c.get('user').id} order by updated_at desc limit 1`
+  return c.json({ car: car ?? null })
+})
+
+me.get('/bookings', async (c) => {
+  const bookings = await sql!`
+    select b.id, b.job, b.slot, b.estimate_ugx, b.status, g.name as garage, g.area
+    from booking b join garage g on g.id = b.garage_id
+    where b.user_id = ${c.get('user').id} and b.status = 'booked' and b.slot > now()
+    order by b.slot`
+  return c.json({ bookings })
+})
+
+// A conversation picks up where you left off within a day; after that he starts afresh.
+const CONTINUE_WITHIN = '24 hours'
+
+me.get('/conversation', async (c) => {
+  const [conversation] = await sql!`
+    select id, turns from conversation
+    where user_id = ${c.get('user').id} and updated_at > now() - ${CONTINUE_WITHIN}::interval
+    order by updated_at desc limit 1`
+  return c.json({ conversation: conversation ?? null })
+})
+
+me.put('/conversation', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { id?: string; turns?: unknown } | null
+  if (!body || !Array.isArray(body.turns)) return c.json({ error: 'Expected { id?, turns: [] }' }, 400)
+  const userId = c.get('user').id
+  const turns = sql!.json(body.turns as never)
+  if (body.id) {
+    const [updated] = await sql!`
+      update conversation set turns = ${turns}, updated_at = now()
+      where id = ${body.id} and user_id = ${userId} returning id`
+    if (updated) return c.json({ id: updated.id })
+  }
+  const [created] = await sql!`insert into conversation (user_id, turns) values (${userId}, ${turns}) returning id`
+  return c.json({ id: created.id })
+})

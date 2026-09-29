@@ -18,13 +18,13 @@ def two_models(monkeypatch: pytest.MonkeyPatch) -> None:
 def fake_models(behaviour: dict[str, list[str] | Exception | tuple[list[str], Exception]]):
     """Each model either yields fragments, fails at once, or yields then fails."""
 
-    async def stream(messages: list[dict[str, str]], model: str) -> AsyncIterator[str]:
+    async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:
         b = behaviour[model]
         if isinstance(b, Exception):
             raise b
         fragments, err = (b, None) if isinstance(b, list) else b
         for f in fragments:
-            yield f
+            yield ("text", f)
         if err:
             raise err
 
@@ -32,7 +32,7 @@ def fake_models(behaviour: dict[str, list[str] | Exception | tuple[list[str], Ex
 
 
 def events(monkeypatch: pytest.MonkeyPatch, behaviour) -> list[object]:
-    monkeypatch.setattr(llm, "stream_reply", fake_models(behaviour))
+    monkeypatch.setattr(llm, "stream_turn", fake_models(behaviour))
     res = TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": "Hi"}]})
     assert res.status_code == 200
     out: list[object] = []
@@ -78,13 +78,50 @@ def test_retries_a_busy_model_once_before_falling_back(monkeypatch: pytest.Monke
     monkeypatch.setattr(chat, "BUSY_RETRY_SECONDS", 0)
     calls: list[str] = []
 
-    async def stream(messages: list[dict[str, str]], model: str) -> AsyncIterator[str]:
+    async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:
         calls.append(model)
         if len(calls) == 1:
             raise llm.ModelBusy("429")
-        yield "Second try worked."
+        yield ("text", "Second try worked.")
 
-    monkeypatch.setattr(llm, "stream_reply", stream)
+    monkeypatch.setattr(llm, "stream_turn", stream)
     res = TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": "Hi"}]})
     assert calls == ["main", "main"]
     assert '"delta": "Second try worked."' in res.text
+
+
+def test_runs_a_tool_then_carries_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """He shows his finding (a card, and a memo for later turns), then finishes speaking."""
+    rounds: list[list[dict]] = []
+
+    async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:
+        rounds.append(messages)
+        if len(rounds) == 1:
+            yield ("text", "It's the gasket.")
+            args = '{"title": "Oil leak", "area": "engine", "confidence": 4, "urgency": "this_month"}'
+            yield ("tools", [llm.ToolCall("c1", "show_finding", args)])
+        else:
+            yield ("text", " Shall I find a garage?")
+
+    monkeypatch.setattr(llm, "stream_turn", stream)
+    res = TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": "Oil leak"}]})
+    got = [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: {")]
+    assert got[0] == {"delta": "It's the gasket."}
+    assert got[1]["card"]["type"] == "finding" and got[1]["card"]["title"] == "Oil leak"
+    assert got[2]["memo"].startswith("[On screen: your finding — Oil leak")
+    assert got[3] == {"delta": " Shall I find a garage?"}
+    # The model saw its own tool call and the result before carrying on.
+    assert rounds[1][-2]["tool_calls"][0]["function"]["name"] == "show_finding"
+    assert rounds[1][-1]["role"] == "tool"
+
+
+def test_never_says_bracketed_notes_aloud(monkeypatch: pytest.MonkeyPatch) -> None:
+    got = events(monkeypatch, {"main": ["You're booked. [Booked: kato", "-auto, 10:00]", " See you."]})
+    said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
+    assert said == "You're booked.  See you."
+
+
+def test_drops_leaked_scraps_of_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    got = events(monkeypatch, {"main": ["Details are on your screen.", "\n}"]})
+    said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
+    assert said == "Details are on your screen.\n"

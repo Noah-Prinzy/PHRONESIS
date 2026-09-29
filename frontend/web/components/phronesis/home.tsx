@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { RiCameraLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
-import { en, takeSentences, withObservations, type Shown, type Turn } from "@phronesis/shared"
+import { en, takeSentences, withObservations, type Card, type CarFacts, type Shown, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -16,6 +16,7 @@ import { clock, MediaProblem, prepare } from "@/lib/media"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { Camera, type CameraMode } from "./camera"
+import { CarLine, Cards } from "./cards"
 import { Pinned, ShowSheet, Tray, type Pending } from "./show"
 import { VoiceLine, type Presence } from "./voice-line"
 
@@ -47,6 +48,11 @@ async function observations(shown: Pending[], signal: AbortSignal) {
     kind: p.kind,
     seen: seen[i] ?? "It couldn't be opened or made out, so you haven't actually seen it.",
   }))
+}
+
+/** The conversation as it's saved: recordings and photos stay on this device, so only their kind is kept. */
+function forSaving(turns: Turn[]): Turn[] {
+  return turns.map((t) => (t.shown ? { ...t, shown: t.shown.map(({ kind, seconds }) => ({ kind, url: "", seconds })) } : t))
 }
 
 /** After he finishes, his last words stay readable for a moment, then step back. */
@@ -95,12 +101,48 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   const withdrawn = useRef(new WeakSet<AbortController>())
   const [patience] = useState<Patience>(() => (typeof window === "undefined" ? "normal" : readPatience()))
   const historyRef = useRef(history)
+  // What he's put on screen with his latest reply, and the car he looks after.
+  const [cards, setCards] = useState<Card[]>([])
+  const [car, setCar] = useState<CarFacts | null>(null)
+  // The saved conversation this continues, and how many of its turns came from before this visit.
+  const conversationId = useRef<string | null>(null)
+  const [restored, setRestored] = useState(0)
   useEffect(() => {
     historyRef.current = history
     pendingRef.current = pending
   })
 
+  // Pick up where you left off: your car, and today's conversation (so he remembers it).
+  useEffect(() => {
+    api.me.car().then(setCar, () => {})
+    api.me.conversation().then((saved) => {
+      if (!saved || historyRef.current.length) return
+      conversationId.current = saved.id
+      setHistory(saved.turns)
+      setRestored(saved.turns.length)
+    }, () => {})
+  }, [])
+
+  const save = useCallback((turns: Turn[]) => {
+    api.me
+      .saveConversation(conversationId.current, forSaving(turns))
+      .then((id) => (conversationId.current = id), () => {})
+  }, [])
+
+  // A clean slate (for a new problem, or a demonstration): he forgets this conversation, not your car.
+  const startOver = () => {
+    inFlight.current?.abort()
+    voice.stop()
+    conversationId.current = null
+    setHistory([])
+    setRestored(0)
+    setCards([])
+    setSpoken([])
+    setError(null)
+  }
+
   const wide = useMediaQuery("(min-width: 768px)")
+  const stage = useRef<HTMLElement>(null)
   const day = usePartOfDay()
   const greeting = name ? en.greeting.named[day](name) : en.greeting[day]
 
@@ -133,12 +175,22 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       let turns: Turn[] = [...before, turn(text)]
       setHistory(turns)
       setSpoken([])
+      setCards([])
       setRest(false)
       setError(null)
       setStreaming(true)
 
       let full = ""
       let unspoken = ""
+      const shownNow: Card[] = []
+      const memos: string[] = []
+      // His reply as the conversation keeps it: what he said, plus notes on what he did.
+      const answer = (): Turn => ({
+        role: "assistant",
+        content: [full, ...memos].join("\n\n").trim(),
+        said: full,
+        ...(shownNow.length ? { cards: shownNow } : {}),
+      })
       try {
         let said = text
         if (heard) {
@@ -152,25 +204,41 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           turns = [...before, turn(said, withObservations(said, await observations(adding, controller.signal)))]
           setHistory(turns)
         }
-        for await (const fragment of api.chat(turns, name, controller.signal)) {
-          full += fragment
-          unspoken += fragment
+        for await (const event of api.chat(turns, name, controller.signal)) {
+          if (event.kind === "card") {
+            shownNow.push(event.card)
+            setCards([...shownNow])
+            if (event.card.type === "car") setCar(event.card.car)
+            continue
+          }
+          if (event.kind === "memo") {
+            memos.push(event.memo)
+            continue
+          }
+          full += event.text
+          unspoken += event.text
           const { sentences, rest: remainder } = takeSentences(unspoken)
           unspoken = remainder
           sentences.forEach(voice.say)
         }
         if (unspoken.trim()) voice.say(unspoken.trim())
-        setHistory([...turns, { role: "assistant", content: full }])
+        const done = [...turns, answer()]
+        setHistory(done)
+        save(done)
       } catch {
         if (withdrawn.current.has(controller)) {
           // You carried on before he answered: your turn isn't over, so it isn't sent yet.
           setHistory(before)
           if (adding.length) setPending((p) => [...adding, ...p])
         } else if (controller.signal.aborted) {
-          // You cut in. What he'd already said stays part of the conversation.
-          if (full) setHistory([...turns, { role: "assistant", content: full }])
-        } else if (full) {
-          setHistory([...turns, { role: "assistant", content: full }])
+          // You cut in. What he'd already said (and done) stays part of the conversation.
+          if (full || shownNow.length) {
+            setHistory([...turns, answer()])
+            save([...turns, answer()])
+          }
+        } else if (full || shownNow.length) {
+          setHistory([...turns, answer()])
+          save([...turns, answer()])
           setError(en.errors.interrupted)
         } else {
           // Nothing arrived: take your turn back so you can simply try again.
@@ -185,7 +253,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         }
       }
     },
-    [voice, name]
+    [voice, name, save]
   )
 
   // You started talking again after finishing, before he'd said a word: withdraw
@@ -269,7 +337,14 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   }
 
   const lastUser = [...history].reverse().find((t) => t.role === "user")
-  const started = history.length > 0 || streaming
+
+  // Keep his latest words in view as they arrive.
+  useEffect(() => {
+    const el = stage.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+  }, [spoken.length, cards.length, lastUser])
+  // A conversation carried over from earlier stays in the transcript; the screen starts with his greeting.
+  const started = history.length > restored || streaming
   const hint =
     presence === "listening"
       ? hearing.stage === "pausing"
@@ -286,7 +361,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             : en.voice.notSupported
 
   return (
-    <main ref={room} className="ph-room relative flex min-h-svh flex-col">
+    <main ref={room} className="ph-room relative flex h-svh flex-col">
       <header className="flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
         <Wordmark className="h-5 w-auto text-foreground md:h-6" />
         <div className="flex items-center gap-2">
@@ -326,15 +401,31 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
                   </li>
                 ))}
               </ol>
+              {history.length > 0 && (
+                <div className="border-t px-6 py-4">
+                  <Button variant="outline" size="lg" className="w-full" onClick={startOver}>
+                    {en.transcript.startOver}
+                  </Button>
+                </div>
+              )}
             </SheetContent>
           </Sheet>
         </div>
       </header>
 
+      {car && (
+        <div className="px-4 pt-3 md:px-10">
+          <CarLine car={car} />
+        </div>
+      )}
+
       {/* The stage. Phone: lower third. Tablet: left, large. Desktop: centred subtitles. */}
       <section
+        ref={stage}
         aria-live="polite"
-        className="mx-auto flex w-full flex-1 flex-col justify-end gap-4 px-6 pt-10 pb-8 md:max-w-3xl md:justify-center md:px-14 xl:max-w-[860px] xl:items-center xl:text-center"
+        // Anchored to the bottom (centred from tablets up), and scrolling within the screen when his
+        // cards and words need more room, so the voice line always stays where your thumb is.
+        className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-6 pt-10 pb-8 md:max-w-3xl md:px-14 xl:max-w-[860px] xl:items-center xl:text-center [&>:first-child]:mt-auto md:[&>:last-child]:mb-auto"
       >
         {!ready ? null : hearing.listening ? (
           <p className="font-heading text-[1.625rem] leading-snug font-medium md:text-4xl xl:text-[2.5rem]">
@@ -357,6 +448,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           </>
         ) : (
           <>
+            <Cards cards={cards} onAsk={(text) => void send(text)} busy={streaming} />
             {lastUser?.shown && <Pinned shown={lastUser.shown} />}
             {lastUser && (
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">

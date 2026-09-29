@@ -1,4 +1,4 @@
-import type { ShownKind, Turn } from './conversation'
+import type { Card, ShownKind, Turn } from './conversation'
 
 export type ServiceStatus = 'ok' | 'down' | 'not configured'
 
@@ -6,6 +6,30 @@ export interface Health {
   status: 'ok'
   database: ServiceStatus
   engine: 'ok' | 'down'
+}
+
+/** What his reply brings, in order: words to say, cards to show, and notes to keep. */
+export type ReplyEvent =
+  | { kind: 'words'; text: string }
+  | { kind: 'card'; card: Card }
+  /** A note on what he showed, remembered or booked; kept in the conversation for his later turns. */
+  | { kind: 'memo'; memo: string }
+
+export interface Car {
+  make: string
+  model: string
+  year: number | null
+  engine: string | null
+  fuel: string | null
+}
+
+export interface Booking {
+  id: string
+  garage: string
+  area: string
+  job: string
+  slot: string
+  estimate_ugx: number | null
 }
 
 /** His reply stopped before it finished: the model failed, or the connection dropped. */
@@ -19,16 +43,24 @@ type Fetch = typeof fetch
  * fetch cannot stream a response.
  */
 export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
+  // The sign-in cookie goes with every request: the backend is on its own origin.
+  const request: Fetch = (url, init) => fetchImpl(url, { credentials: 'include', ...init })
+  const json = async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const res = await request(`${baseUrl}${path}`, init)
+    if (!res.ok) throw new Error(`Backend answered ${res.status}`)
+    return res.json() as Promise<T>
+  }
+
   return {
     async health(): Promise<Health> {
-      const res = await fetchImpl(`${baseUrl}/health`)
+      const res = await request(`${baseUrl}/health`)
       if (!res.ok) throw new Error(`Backend answered ${res.status}`)
       return res.json() as Promise<Health>
     },
 
-    /** Yield his reply fragment by fragment. Throws ReplyInterrupted if it ends early. */
-    async *chat(messages: Turn[], name: string | undefined, signal?: AbortSignal): AsyncGenerator<string> {
-      const res = await fetchImpl(`${baseUrl}/chat`, {
+    /** Yield his reply as it comes: words, cards, notes. Throws ReplyInterrupted if it ends early. */
+    async *chat(messages: Turn[], name: string | undefined, signal?: AbortSignal): AsyncGenerator<ReplyEvent> {
+      const res = await request(`${baseUrl}/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // Only what the model reads: the apps' display fields stay behind.
@@ -50,9 +82,11 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
           const data = event.startsWith('data: ') ? event.slice(6) : null
           if (data === null) continue
           if (data === '[DONE]') return
-          const parsed = JSON.parse(data) as { delta?: string; error?: string }
+          const parsed = JSON.parse(data) as { delta?: string; card?: Card; memo?: string; error?: string }
           if (parsed.error) throw new ReplyInterrupted(parsed.error)
-          if (parsed.delta) yield parsed.delta
+          if (parsed.delta) yield { kind: 'words', text: parsed.delta }
+          if (parsed.card) yield { kind: 'card', card: parsed.card }
+          if (parsed.memo) yield { kind: 'memo', memo: parsed.memo }
         }
       }
       // The stream closed without [DONE]: whatever arrived is only part of the reply.
@@ -61,7 +95,7 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
 
     /** His voice for one sentence, as MP3. */
     async speak(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-      const res = await fetchImpl(`${baseUrl}/speak`, {
+      const res = await request(`${baseUrl}/speak`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -76,7 +110,7 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
      * mp4...). `draft` is the live recognizer's guess, which helps as a hint.
      */
     async transcribe(audio: Blob, format: string, draft: string, signal?: AbortSignal): Promise<string> {
-      const res = await fetchImpl(`${baseUrl}/transcribe?format=${encodeURIComponent(format)}`, {
+      const res = await request(`${baseUrl}/transcribe?format=${encodeURIComponent(format)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream', 'x-draft': encodeURIComponent(draft) },
         body: audio,
@@ -89,7 +123,7 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
 
     /** What he notices in a photo, video or sound you show him. `context`: what you said about it. */
     async observe(media: Blob, kind: ShownKind, format: string, context = '', signal?: AbortSignal): Promise<string> {
-      const res = await fetchImpl(`${baseUrl}/observe?kind=${kind}&format=${encodeURIComponent(format)}`, {
+      const res = await request(`${baseUrl}/observe?kind=${kind}&format=${encodeURIComponent(format)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream', 'x-context': encodeURIComponent(context) },
         body: media,
@@ -98,6 +132,20 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
       if (!res.ok) throw new Error(`Looking failed: ${res.status}`)
       const { observation } = (await res.json()) as { observation: string }
       return observation
+    },
+
+    /** Your own things: the car he looks after, your bookings, your conversation. */
+    me: {
+      car: () => json<{ car: Car | null }>('/me/car').then((r) => r.car),
+      bookings: () => json<{ bookings: Booking[] }>('/me/bookings').then((r) => r.bookings),
+      conversation: () =>
+        json<{ conversation: { id: string; turns: Turn[] } | null }>('/me/conversation').then((r) => r.conversation),
+      saveConversation: (id: string | null, turns: Turn[]) =>
+        json<{ id: string }>('/me/conversation', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id, turns }),
+        }).then((r) => r.id),
     },
   }
 }

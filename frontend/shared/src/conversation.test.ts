@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { soundsUnfinished, takeSentences, withObservations } from './conversation'
+import { describeCar, soundsUnfinished, takeSentences, ugx, whenInKampala, withObservations } from './conversation'
 
 describe('takeSentences', () => {
   it('takes finished sentences and keeps the unfinished rest', () => {
@@ -51,5 +51,26 @@ describe('withObservations', () => {
     expect(withObservations('', [{ kind: 'sound', seen: 'A rhythmic knock.' }])).toBe(
       '[What you noticed in the sound they showed you: A rhythmic knock.]'
     )
+  })
+})
+
+describe('whenInKampala', () => {
+  const now = new Date('2026-09-25T19:00:00Z') // 22:00 Friday in Kampala
+  it('says today and tomorrow in Kampala time', () => {
+    expect(whenInKampala('2026-09-26T08:00:00+03:00', now)).toBe('Tomorrow, 08:00')
+    expect(whenInKampala('2026-09-25T23:30:00+03:00', now)).toBe('Today, 23:30')
+  })
+  it('names the day further out', () => {
+    expect(whenInKampala('2026-09-28T14:00:00+03:00', now)).toBe('Mon 28 Sep, 14:00')
+  })
+})
+
+describe('describeCar and ugx', () => {
+  it('reads the way people say it', () => {
+    expect(describeCar({ make: 'Toyota', model: 'Premio', year: 2012, engine: '1.8 L', fuel: 'petrol' })).toBe(
+      '2012 Toyota Premio · 1.8 L petrol'
+    )
+    expect(describeCar({ make: 'Toyota', model: 'Wish' })).toBe('Toyota Wish')
+    expect(ugx(150000)).toBe('150,000 UGX')
   })
 })

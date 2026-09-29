@@ -10,12 +10,13 @@ import {
   RiGoogleFill,
   RiPencilLine,
 } from "@remixicon/react"
-import { en, formatPhone } from "@phronesis/shared"
+import { describeCar, en, formatPhone, ugx, whenInKampala, type Booking, type Car } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { preferences, usePreference } from "@/hooks/use-preference"
+import { api } from "@/lib/api"
 import { authClient, backendUrl } from "@/lib/auth-client"
 
 const t = en.account
@@ -75,6 +76,8 @@ export function Account() {
   const [google, setGoogle] = useState<{ available: boolean; linked: boolean }>(
     { available: false, linked: false }
   )
+  const [car, setCar] = useState<Car | null>(null)
+  const [bookings, setBookings] = useState<Booking[]>([])
 
   // Signed out (or never signed in): onboarding is where you start.
   useEffect(() => {
@@ -83,6 +86,8 @@ export function Account() {
 
   useEffect(() => {
     if (!user) return
+    api.me.car().then(setCar, () => {})
+    api.me.bookings().then(setBookings, () => {})
     Promise.all([
       fetch(`${backendUrl}/auth-config`)
         .then((r) => r.json() as Promise<{ google?: boolean }>)
@@ -206,10 +211,43 @@ export function Account() {
 
         <Section title={t.car}>
           <div className={`${card} flex flex-col gap-1 p-4`}>
-            <span className="font-semibold">{t.noCar}</span>
-            <span className="text-sm leading-relaxed text-muted-foreground">
-              {t.noCarHint}
-            </span>
+            {car ? (
+              <span className="font-semibold">{describeCar(car)}</span>
+            ) : (
+              <>
+                <span className="font-semibold">{t.noCar}</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">
+                  {t.noCarHint}
+                </span>
+              </>
+            )}
+          </div>
+        </Section>
+
+        <Section title={t.bookings}>
+          <div className={card}>
+            {bookings.length === 0 ? (
+              <p className="p-4 text-sm leading-relaxed text-muted-foreground">
+                {t.noBookings}
+              </p>
+            ) : (
+              bookings.map((b) => (
+                <Row key={b.id} className="items-start">
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-semibold">{whenInKampala(b.slot)}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {b.garage}, {b.area}
+                    </span>
+                  </span>
+                  <span className="flex flex-col items-end gap-0.5 text-right text-sm">
+                    <span>{b.job}</span>
+                    {b.estimate_ugx ? (
+                      <span className="text-muted-foreground">{ugx(b.estimate_ugx)}</span>
+                    ) : null}
+                  </span>
+                </Row>
+              ))
+            )}
           </div>
         </Section>
 
