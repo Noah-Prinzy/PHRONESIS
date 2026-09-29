@@ -20,9 +20,39 @@ export interface CarFacts {
   fuel?: string | null
 }
 
+/** Where on the car a hologram step looks. */
+export type HoloFocus =
+  | 'whole'
+  | 'engine'
+  | 'cooling'
+  | 'gearbox'
+  | 'front_brakes'
+  | 'rear_brakes'
+  | 'front_suspension'
+  | 'rear_suspension'
+  | 'steering'
+  | 'exhaust'
+  | 'battery_electrical'
+  | 'fuel_system'
+  | 'tyres'
+  | 'body'
+  | 'interior'
+
+/** One beat of a hologram explanation: shown while he says one sentence. */
+export interface HoloStep {
+  focus: HoloFocus
+  label_title?: string | null
+  label_detail?: string | null
+  tone?: 'info' | 'warn' | 'danger' | null
+  /** wheels turning, brakes squeezing, driving along, the engine running */
+  motion?: 'none' | 'wheels' | 'brakes' | 'drive' | 'engine' | null
+  speed_kmh?: number | null
+}
+
 /** Something he puts on screen while he talks. */
 export type Card =
   | { type: 'car'; car: CarFacts }
+  | { type: 'hologram'; car?: CarFacts | null; steps: HoloStep[] }
   | {
       type: 'finding'
       title: string

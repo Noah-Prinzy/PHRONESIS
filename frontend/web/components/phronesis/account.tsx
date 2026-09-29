@@ -68,6 +68,7 @@ export function Account() {
   const user = session.data?.user
   const { theme, setTheme } = useTheme()
   const [voice, setVoice] = usePreference(preferences.voice)
+  const [sfx, setSfx] = usePreference(preferences.sfx)
 
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState("")
@@ -283,6 +284,17 @@ export function Account() {
                 id="speaks-aloud"
                 checked={voice === "on"}
                 onCheckedChange={(on: boolean) => setVoice(on ? "on" : "off")}
+              />
+            </Row>
+            <Row>
+              <label htmlFor="sound-effects" className="flex flex-col gap-0.5">
+                <span>{t.soundEffects}</span>
+                <span className="text-xs text-muted-foreground">{t.soundEffectsHint}</span>
+              </label>
+              <Switch
+                id="sound-effects"
+                checked={sfx === "on"}
+                onCheckedChange={(on: boolean) => setSfx(on ? "on" : "off")}
               />
             </Row>
             <Row>

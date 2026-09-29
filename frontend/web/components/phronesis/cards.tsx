@@ -11,6 +11,7 @@ import {
 import { describeCar, en, ugx, whenInKampala, type Card, type CarFacts, type Urgency } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { Hologram } from "./hologram/hologram"
 
 const t = en.cards
 
@@ -95,11 +96,11 @@ function Meter({ value }: { value: number }) {
   )
 }
 
-function Finding({ card }: { card: FindingCard }) {
+function Finding({ card, sketch }: { card: FindingCard; sketch: boolean }) {
   const confidence = Math.min(5, Math.max(1, Math.round(card.confidence)))
   return (
     <section className={box} aria-label={t.finding}>
-      <CarSketch area={card.area} />
+      {sketch && <CarSketch area={card.area} />}
       <div className="flex flex-col gap-1">
         <span className={cn(label, "text-brand")}>{t.finding}</span>
         <h3 className="font-heading text-xl leading-tight font-semibold">{card.title}</h3>
@@ -273,14 +274,29 @@ function Booked({ card }: { card: BookingCard }) {
  * car shows under the header instead. `onAsk` sends a button's words to him as
  * if you'd said them.
  */
-export function Cards({ cards, onAsk, busy }: { cards: Card[]; onAsk: (text: string) => void; busy: boolean }) {
+export function Cards({
+  cards,
+  onAsk,
+  busy,
+  hologram,
+}: {
+  cards: Card[]
+  onAsk: (text: string) => void
+  busy: boolean
+  /** Where his hologram is up to: the sentence he's on, whether he's still answering, whether he's speaking. */
+  hologram: { step: number; live: boolean; speaking: boolean }
+}) {
   const shown = cards.filter((c) => c.type !== "car")
   if (!shown.length) return null
+  // With the hologram on screen, the finding card doesn't need its little drawing of the car.
+  const holo = shown.some((c) => c.type === "hologram")
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex w-full flex-col gap-3 self-stretch xl:text-left">
       {shown.map((card, i) =>
-        card.type === "finding" ? (
-          <Finding key={i} card={card} />
+        card.type === "hologram" ? (
+          <Hologram key={i} card={card} {...hologram} />
+        ) : card.type === "finding" ? (
+          <Finding key={i} card={card} sketch={!holo} />
         ) : card.type === "garage" ? (
           <Garage key={i} card={card} onAsk={onAsk} busy={busy} />
         ) : card.type === "booking" ? (

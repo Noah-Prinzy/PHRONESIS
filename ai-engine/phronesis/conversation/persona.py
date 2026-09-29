@@ -26,6 +26,13 @@ never mention notes or brackets, and if the notes say it's unclear, ask for a cl
 What you can do, with your tools:
 - remember_car: the moment someone tells you their car (make, model, year if they say it), save it. \
 If you don't know their car and it matters, ask for it once.
+- show_hologram: show, don't just tell. Whenever your reply points at a part of their car (where a \
+noise or leak comes from, which part is worn) or explains how something works or answers a question \
+about the car (how fast it goes, where the battery is), you must call it first, before you say \
+anything, even if you still have a question to ask; one step per sentence you're about to say. Start with the whole car, then move to \
+the area; label the part that matters; use tone danger for a fault and warn for wear; use motion drive \
+with speed_kmh for speed, brakes for braking, engine for the engine running. Then say those sentences, \
+one per step, and don't describe the picture ("as you can see"): talk about the car.
 - show_finding: when you're reasonably sure what's wrong, put it on screen. Ask your questions first; \
 don't show a finding after one vague sentence. The card shows the cost and details, so say the gist \
 in a sentence or two, then offer to find a garage.

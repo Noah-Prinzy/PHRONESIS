@@ -1,5 +1,5 @@
-"""What Phronesis can do besides talk: remember your car, put his finding on
-screen, recommend a garage and book it.
+"""What Phronesis can do besides talk: remember your car, show it to you as a
+hologram, put his finding on screen, recommend a garage and book it.
 
 Each tool returns what the model needs to carry on (`result`), what the app
 should draw (`card`), and a short `memo` that stays in the conversation, so on
@@ -36,6 +36,12 @@ AREAS = [
     "other",
 ]
 URGENCY = ["stop_now", "this_week", "this_month", "when_convenient"]
+# Where the hologram can look ("whole" is the entire car), and what can move.
+FOCUS = [a for a in AREAS if a not in ("clutch", "other")]
+FOCUS.insert(0, "whole")
+MOTION = ["none", "wheels", "brakes", "drive", "engine"]
+TONES = ["info", "warn", "danger"]
+MAX_STEPS = 5
 SKILLS = [
     "engine",
     "brakes",
@@ -63,6 +69,50 @@ def _fn(name: str, description: str, properties: dict, required: list[str]) -> d
 
 
 SCHEMAS = [
+    _fn(
+        "show_hologram",
+        "Show their car as a hologram while you explain: where a problem is, how a part works, how "
+        "fast it goes. Call it BEFORE you speak, with one step per sentence you're about to say (2 to "
+        "5); each step plays as you start that sentence. Keep labels short and only state facts you "
+        "are sure of.",
+        {
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": MAX_STEPS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "focus": {"type": "string", "enum": FOCUS, "description": "Where to look"},
+                        "label_title": {
+                            "type": "string",
+                            "description": "Up to 4 words, e.g. Brake pads worn",
+                        },
+                        "label_detail": {
+                            "type": "string",
+                            "description": "Up to 8 words, e.g. About 2 mm left",
+                        },
+                        "tone": {
+                            "type": "string",
+                            "enum": TONES,
+                            "description": "danger for faults, warn for wear",
+                        },
+                        "motion": {
+                            "type": "string",
+                            "enum": MOTION,
+                            "description": "What moves: drive for speed",
+                        },
+                        "speed_kmh": {
+                            "type": "integer",
+                            "description": "With motion drive: the speed to show",
+                        },
+                    },
+                    "required": ["focus"],
+                },
+            },
+        },
+        ["steps"],
+    ),
     _fn(
         "remember_car",
         "Save the person's car as soon as they tell you what it is, so you know it from now on.",
@@ -196,7 +246,47 @@ async def run(name: str, arguments: str, ctx: Context) -> Outcome:
         return Outcome({"error": f"That didn't work: {err}"})
 
 
+def _clip(text: Any, words: int) -> str | None:
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return " ".join(text.split()[:words])
+
+
+def hologram_steps(raw: Any) -> list[dict[str, Any]]:
+    """The steps as the app can draw them: known values only, short labels, at most five."""
+    steps = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        focus = item.get("focus") if item.get("focus") in FOCUS else "whole"
+        speed = item.get("speed_kmh")
+        steps.append(
+            {
+                "focus": focus,
+                "label_title": _clip(item.get("label_title"), 5),
+                "label_detail": _clip(item.get("label_detail"), 10),
+                "tone": item.get("tone") if item.get("tone") in TONES else "info",
+                "motion": item.get("motion") if item.get("motion") in MOTION else "none",
+                "speed_kmh": int(speed)
+                if isinstance(speed, int | float) and 0 < speed < 400
+                else None,
+            }
+        )
+    return steps[:MAX_STEPS]
+
+
 async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
+    if name == "show_hologram":
+        steps = hologram_steps(args.get("steps"))
+        if not steps:
+            return Outcome({"error": "A hologram needs at least one step."})
+        focus = ", ".join(dict.fromkeys(s["focus"] for s in steps))
+        return Outcome(
+            {"shown": True, "steps": len(steps)},
+            {"type": "hologram", "car": ctx.car, "steps": steps},
+            f"[On screen: a hologram of their car, showing {focus}]",
+        )
+
     if name == "show_finding":
         card = {
             "type": "finding",

@@ -106,6 +106,8 @@ export const en = {
     },
   },
   cards: {
+    hologram: 'Your car, as he shows it',
+    hologramHint: 'Your car as a hologram. Drag to turn it.',
     yourCar: 'Your car',
     finding: 'Finding',
     howSure: 'How sure',
@@ -175,6 +177,8 @@ export const en = {
     settings: 'Settings',
     speaksAloud: 'He speaks aloud',
     speaksAloudOff: 'Off: his words appear as captions only.',
+    soundEffects: 'Sound effects',
+    soundEffectsHint: 'The quiet sounds when he shows you your car.',
     language: 'Language',
     english: 'English',
     signingIn: 'Signing in',

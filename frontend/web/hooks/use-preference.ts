@@ -6,6 +6,8 @@ import { useCallback, useSyncExternalStore } from "react"
 export const preferences = {
   /** "off": he doesn't speak aloud; his words appear as captions only. */
   voice: { key: "ph-voice", fallback: "on" as "on" | "off" },
+  /** "off": the hologram plays without its sound effects. */
+  sfx: { key: "ph-sfx", fallback: "on" as "on" | "off" },
 }
 
 type Preference = (typeof preferences)[keyof typeof preferences]

@@ -147,11 +147,20 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   const greeting = name ? en.greeting.named[day](name) : en.greeting[day]
 
   // Captions follow his voice: a sentence appears when he starts saying it.
+  // How many sentences he's said in this reply, and how many before his hologram appeared:
+  // the hologram moves on a step with each new sentence.
+  const saidRef = useRef(0)
+  const [said, setSaid] = useState(0)
+  const [holoFrom, setHoloFrom] = useState(0)
+  useEffect(() => {
+    saidRef.current = said
+  })
   const voice = useVoice(
     useCallback((text: string, ms: number) => {
       setRest(false)
       setSpoken((s) => [...s, { id: nextId++, text, ms }].slice(-4))
-    }, [])
+      setSaid((n) => n + 1)
+    }, [setSaid])
   )
 
   const send = useCallback(
@@ -176,6 +185,8 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       setHistory(turns)
       setSpoken([])
       setCards([])
+      setSaid(0)
+      setHoloFrom(0)
       setRest(false)
       setError(null)
       setStreaming(true)
@@ -208,6 +219,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           if (event.kind === "card") {
             shownNow.push(event.card)
             setCards([...shownNow])
+            if (event.card.type === "hologram") setHoloFrom(saidRef.current)
             if (event.card.type === "car") setCar(event.card.car)
             continue
           }
@@ -448,7 +460,12 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           </>
         ) : (
           <>
-            <Cards cards={cards} onAsk={(text) => void send(text)} busy={streaming} />
+            <Cards
+              cards={cards}
+              onAsk={(text) => void send(text)}
+              busy={streaming}
+              hologram={{ step: Math.max(0, said - holoFrom - 1), live: streaming || voice.speaking, speaking: voice.speaking }}
+            />
             {lastUser?.shown && <Pinned shown={lastUser.shown} />}
             {lastUser && (
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">

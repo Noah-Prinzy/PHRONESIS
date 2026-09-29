@@ -48,7 +48,9 @@ def test_streams_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     assert got == [{"delta": "Hello"}, {"delta": " Noah."}, "[DONE]"]
 
 
-def test_falls_back_when_the_main_model_fails_before_speaking(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_falls_back_when_the_main_model_fails_before_speaking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     got = events(monkeypatch, {"main": llm.ModelError("busy"), "backup": ["From the backup."]})
     assert got == [{"delta": "From the backup."}, "[DONE]"]
 
@@ -98,13 +100,17 @@ def test_runs_a_tool_then_carries_on(monkeypatch: pytest.MonkeyPatch) -> None:
         rounds.append(messages)
         if len(rounds) == 1:
             yield ("text", "It's the gasket.")
-            args = '{"title": "Oil leak", "area": "engine", "confidence": 4, "urgency": "this_month"}'
+            args = (
+                '{"title": "Oil leak", "area": "engine", "confidence": 4, "urgency": "this_month"}'
+            )
             yield ("tools", [llm.ToolCall("c1", "show_finding", args)])
         else:
             yield ("text", " Shall I find a garage?")
 
     monkeypatch.setattr(llm, "stream_turn", stream)
-    res = TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": "Oil leak"}]})
+    res = TestClient(app).post(
+        "/chat", json={"messages": [{"role": "user", "content": "Oil leak"}]}
+    )
     got = [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: {")]
     assert got[0] == {"delta": "It's the gasket."}
     assert got[1]["card"]["type"] == "finding" and got[1]["card"]["title"] == "Oil leak"
@@ -116,7 +122,9 @@ def test_runs_a_tool_then_carries_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_never_says_bracketed_notes_aloud(monkeypatch: pytest.MonkeyPatch) -> None:
-    got = events(monkeypatch, {"main": ["You're booked. [Booked: kato", "-auto, 10:00]", " See you."]})
+    got = events(
+        monkeypatch, {"main": ["You're booked. [Booked: kato", "-auto, 10:00]", " See you."]}
+    )
     said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
     assert said == "You're booked.  See you."
 
@@ -125,3 +133,34 @@ def test_drops_leaked_scraps_of_tool_calls(monkeypatch: pytest.MonkeyPatch) -> N
     got = events(monkeypatch, {"main": ["Details are on your screen.", "\n}"]})
     said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
     assert said == "Details are on your screen.\n"
+
+
+def test_hologram_steps_are_cleaned_for_the_app() -> None:
+    from phronesis.tools import hologram_steps
+
+    steps = hologram_steps(
+        [
+            {
+                "focus": "front_brakes",
+                "label_title": "Brake pads worn out completely today",
+                "tone": "danger",
+                "motion": "brakes",
+            },
+            {"focus": "the moon", "motion": "fly", "speed_kmh": 9000},
+            "not a step",
+        ]
+    )
+    assert steps[0] == {
+        "focus": "front_brakes",
+        "label_title": "Brake pads worn out completely",
+        "label_detail": None,
+        "tone": "danger",
+        "motion": "brakes",
+        "speed_kmh": None,
+    }
+    assert (
+        steps[1]["focus"] == "whole"
+        and steps[1]["motion"] == "none"
+        and steps[1]["speed_kmh"] is None
+    )
+    assert len(steps) == 2
