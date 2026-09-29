@@ -28,6 +28,15 @@ cd ai-engine && uv sync && cd ..
 docker compose up --build
 ```
 
+**One command for the full stack** — Docker services in the background (rebuilt when code changed), web dev server in the foreground on http://localhost:3001:
+
+```bash
+pnpm dev          # Postgres + migrations + backend (:4000) + engine (:8000), then web
+pnpm dev:stop     # stop the app services; Postgres keeps running
+```
+
+The `data-pipeline` service (live data refresh) is not part of `pnpm dev`; start it with `docker compose up -d data-pipeline` when you want the scrapers looping.
+
 **Or run services one by one** (Postgres still from Docker: `docker compose up postgres migrate`):
 
 ```bash
@@ -38,6 +47,13 @@ pnpm dev:mobile     # Expo; open in Expo Go or an emulator
 ```
 
 The web and mobile home screens are placeholders for now: each shows whether the backend, database and AI engine are reachable.
+
+**Local sign-in codes** — phone OTPs aren't sent anywhere in dev; read them straight from the database:
+
+```bash
+pnpm auth:code                    # last 5 codes, newest first
+pnpm auth:code +256745767270     # just one number
+```
 
 ## Checks
 
