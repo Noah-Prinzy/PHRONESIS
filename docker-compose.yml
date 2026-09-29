@@ -31,6 +31,9 @@ services:
       MODEL_PROVIDER: ${MODEL_PROVIDER:-openrouter}
       MODEL_NAME: ${MODEL_NAME:-}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
+      FALLBACK_MODELS: ${FALLBACK_MODELS:-}
+      # Hearing you and looking at what you show him (Gemini, straight from Google).
+      GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
     ports: ["8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -43,6 +46,15 @@ services:
       BACKEND_PORT: 4000
       DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis
       AI_ENGINE_URL: http://ai-engine:8000
+      # Sign-in (Better Auth), from the same .env as local development.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:4000}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3001}
+      AUTH_DEMO_CODES: ${AUTH_DEMO_CODES:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
     ports: ["4000:4000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
