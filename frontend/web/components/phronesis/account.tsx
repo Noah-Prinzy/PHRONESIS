@@ -213,7 +213,28 @@ export function Account() {
         <Section title={t.car}>
           <div className={`${card} flex flex-col gap-1 p-4`}>
             {car ? (
-              <span className="font-semibold">{describeCar(car)}</span>
+              <>
+                {car.image && (
+                  <figure className="-mx-4 -mt-4 mb-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- served by Wikimedia, credited below */}
+                    <img
+                      src={car.image.url}
+                      alt={t.carPhoto(describeCar(car))}
+                      width={car.image.width ?? undefined}
+                      height={car.image.height ?? undefined}
+                      loading="lazy"
+                      className="aspect-[2/1] w-full object-cover"
+                    />
+                    <figcaption className="px-4 pt-1.5 text-[0.6875rem] text-muted-foreground">
+                      {t.photoCredit}{" "}
+                      <a href={car.image.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                        {[car.image.author, car.image.license].filter(Boolean).join(" · ")}
+                      </a>
+                    </figcaption>
+                  </figure>
+                )}
+                <span className="font-semibold">{describeCar(car)}</span>
+              </>
             ) : (
               <>
                 <span className="font-semibold">{t.noCar}</span>

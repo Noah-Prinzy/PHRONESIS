@@ -21,6 +21,17 @@ export interface Car {
   year: number | null
   engine: string | null
   fuel: string | null
+  /** A photo of the model from Wikimedia Commons; `author` and `license` must be shown with it. */
+  image?: CarImage | null
+}
+
+export interface CarImage {
+  url: string
+  width: number | null
+  height: number | null
+  author: string | null
+  license: string | null
+  page: string
 }
 
 export interface Booking {

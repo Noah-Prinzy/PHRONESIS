@@ -173,6 +173,8 @@ export const en = {
     car: 'My car',
     noCar: 'No car yet',
     noCarHint: 'Tell Phronesis about your car when something comes up. It will appear here.',
+    carPhoto: (car: string) => `A ${car}, the same model as yours`,
+    photoCredit: 'Photo:',
     bookings: 'Bookings',
     noBookings: 'Nothing booked. When he books a garage for you, it shows here.',
     appearance: 'Appearance',

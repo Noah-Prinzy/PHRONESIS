@@ -99,6 +99,12 @@ main <- function() {
     detail$knowledge_rows <- nrow(knowledge); detail$knowledge_changed <- n
     message(sprintf("  -> %d docs, %d inserted/updated", nrow(knowledge), n))
 
+    step("wikimedia car pictures")
+    images <- fetch_car_images()
+    n <- db_upsert(con, "car_image", images, key = c("make", "model"))
+    detail$image_rows <- nrow(images); detail$image_changed <- n
+    message(sprintf("  -> %d pictures, %d inserted/updated", nrow(images), n))
+
     finish("ok", detail)
     message("run ", run_id, ": ok")
   }, error = function(e) {

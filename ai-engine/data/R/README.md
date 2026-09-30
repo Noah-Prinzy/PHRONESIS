@@ -9,7 +9,9 @@ where the engine and the backend read them.
 
 - `R/` — pipeline code: `http.R` (polite, cached, throttled fetching),
   `fetch_jiji.R` (used-car listings), `fetch_wiki.R` (Wikidata model facts +
-  Wikipedia knowledge), `db.R` (idempotent upserts into Postgres).
+  Wikipedia knowledge), `fetch_images.R` (a Wikimedia Commons picture of each
+  common model, with author and licence for credit), `db.R` (idempotent
+  upserts into Postgres).
 - `scripts/` — `run_all.R` (fetch everything, land it in Postgres, record a
   `data_run` row), `build_training.R` (emit fine-tuning JSONL into
   `ai-engine/training/`), smoke tests.

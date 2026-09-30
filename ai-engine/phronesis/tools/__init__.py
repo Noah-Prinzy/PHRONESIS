@@ -15,7 +15,7 @@ from typing import Any
 import asyncpg
 
 from phronesis import db
-from phronesis.tools import garages
+from phronesis.tools import garages, knowledge
 
 AREAS = [
     "engine",
@@ -69,6 +69,33 @@ def _fn(name: str, description: str, properties: dict, required: list[str]) -> d
 
 
 SCHEMAS = [
+    _fn(
+        "car_prices",
+        "Real asking prices for a used model in Uganda from this week's listings. Look it up before "
+        "you say what a car costs to buy; never guess a price.",
+        {
+            "model": {"type": "string", "description": "e.g. Premio, Harrier, Land Cruiser"},
+            "year": {"type": "integer", "description": "The year they have in mind, if any"},
+        },
+        ["model"],
+    ),
+    _fn(
+        "car_facts",
+        "Facts about a car model: what kind of car it is, the years it was made, where it was built, "
+        "and a short summary. Look it up before stating specs or history.",
+        {
+            "make": {"type": "string", "description": "e.g. Toyota"},
+            "model": {"type": "string", "description": "e.g. Wish"},
+        },
+        ["model"],
+    ),
+    _fn(
+        "part_knowledge",
+        "How a car part or system works, from reference articles. Use it when explaining a part "
+        "you're less sure about.",
+        {"topic": {"type": "string", "description": "e.g. alternator, CV joint, radiator"}},
+        ["topic"],
+    ),
     _fn(
         "show_hologram",
         "Show their car as a hologram while you explain: where a problem is, how a part works, how "
@@ -311,6 +338,18 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
             cost = f", {args['cost_min_ugx']:,}–{args['cost_max_ugx']:,} UGX"
         memo = f"[On screen: your finding — {args['title']} ({args['urgency']}, confidence {args['confidence']}/5{cost})]"
         return Outcome({"shown": True}, card, memo)
+
+    if name in ("car_prices", "car_facts", "part_knowledge"):
+        pool = await db.pool()
+        async with pool.acquire() as conn:
+            if name == "car_prices":
+                year = args.get("year") if isinstance(args.get("year"), int) else None
+                return Outcome(await knowledge.car_prices(conn, str(args["model"]), year, ctx.now))
+            if name == "car_facts":
+                return Outcome(
+                    await knowledge.car_facts(conn, args.get("make"), str(args["model"]))
+                )
+            return Outcome(await knowledge.part_knowledge(conn, str(args["topic"])))
 
     if not ctx.user_id:
         return Outcome({"error": "They aren't signed in, so this can't be saved."})

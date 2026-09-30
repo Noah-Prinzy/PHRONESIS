@@ -16,9 +16,15 @@ me.use('*', async (c, next) => {
 })
 
 me.get('/car', async (c) => {
+  // With a picture of the model when we have one, and who took it (the licence needs the credit).
   const [car] = await sql!`
-    select make, model, year, engine, fuel from car
-    where user_id = ${c.get('user').id} order by updated_at desc limit 1`
+    select c.make, c.model, c.year, c.engine, c.fuel,
+      case when i.image_url is null then null else json_build_object(
+        'url', i.image_url, 'width', i.width, 'height', i.height, 'author', i.author,
+        'license', i.license, 'page', i.page_url) end as image
+    from car c
+    left join car_image i on lower(i.make) = lower(c.make) and lower(i.model) = lower(c.model)
+    where c.user_id = ${c.get('user').id} order by c.updated_at desc limit 1`
   return c.json({ car: car ?? null })
 })
 
