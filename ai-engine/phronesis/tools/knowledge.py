@@ -65,6 +65,60 @@ async def car_prices(
     }
 
 
+def pick_generation(generations: list[dict[str, Any]], year: int) -> dict[str, Any] | None:
+    """The generation a car of that year belongs to. Where two overlap (an old one still
+    sold beside its successor), the newer one: most cars of that year are."""
+    fits = [
+        g
+        for g in generations
+        if g["year_from"] and g["year_from"] <= year <= (g["year_to"] or 9999)
+    ]
+    return max(fits, key=lambda g: g["year_from"]) if fits else None
+
+
+def _spec(g: dict[str, Any]) -> dict[str, Any]:
+    """One generation, the way he reads it out: long lists trimmed, empty fields left out."""
+    years = f"{g['year_from'] or '?'}–{g['year_to'] or 'present'}"
+    out = {
+        "generation": g["generation"],
+        "code": g["model_code"],
+        "years": years,
+        "engines": g["engine"],
+        "gearboxes": g["transmission"],
+        "drive": g["layout"],
+        "length": g["length"],
+        "wheelbase": g["wheelbase"],
+        "weight": g["weight"],
+    }
+    return {k: (v[:300] if isinstance(v, str) else v) for k, v in out.items() if v}
+
+
+async def generations(
+    conn: asyncpg.Connection, make: str | None, model: str, year: int | None
+) -> dict[str, Any] | None:
+    """Specs by generation (Wikipedia's infoboxes): the one for their year, or all of them."""
+    name = model.strip()
+    full = f"{make} {name}".strip() if make else name
+    rows = await conn.fetch(
+        """with found as (
+             select *, case when model ilike $1 or make || ' ' || model ilike $2 then 1 else 2 end as how
+             from car_generation
+             where model ilike $1 or make || ' ' || model ilike $2 or model ilike '%' || $1 || '%')
+           select * from found where how = (select min(how) from found) order by year_from""",
+        name,
+        full,
+    )
+    if not rows:
+        return None
+    gens = [dict(r) for r in rows]
+    source = sorted({g["source_url"] for g in gens})
+    if year:
+        g = pick_generation(gens, year)
+        if g:
+            return {"for_year": year, **_spec(g), "source": g["source_url"]}
+    return {"generations": [_spec(g) for g in gens], "source": source}
+
+
 def _intro(text: str, limit: int = 700) -> str:
     """The first paragraph or two of an article, cut at a sentence."""
     head = text.split("\n==", 1)[0].strip()
@@ -75,7 +129,9 @@ def _intro(text: str, limit: int = 700) -> str:
     return cut[: end + 1] if end > limit // 3 else cut
 
 
-async def car_facts(conn: asyncpg.Connection, make: str | None, model: str) -> dict[str, Any]:
+async def car_facts(
+    conn: asyncpg.Connection, make: str | None, model: str, year: int | None = None
+) -> dict[str, Any]:
     name = f"{make} {model}".strip() if make else model.strip()
     fact = await conn.fetchrow(
         """select label, description, manufacturer, class, body, production_start,
@@ -93,9 +149,13 @@ async def car_facts(conn: asyncpg.Connection, make: str | None, model: str) -> d
            order by length(title) limit 1""",
         f"%{model.strip()}%",
     )
-    if not fact and not article:
+    specs = await generations(conn, make, model, year)
+    if not fact and not article and not specs:
         return {"found": False, "note": f"Nothing on file about the {name}."}
     out: dict[str, Any] = {"found": True}
+    if specs:
+        out["specs"] = specs
+        out["specs_note"] = "From Wikipedia. Fuel consumption and top speed aren't in these; give those as typical figures."
     if fact:
         years = [fact["production_start"], fact["production_end"]]
         out["facts"] = {

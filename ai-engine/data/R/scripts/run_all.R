@@ -104,6 +104,12 @@ main <- function() {
     detail$knowledge_rows <- nrow(knowledge); detail$knowledge_changed <- n
     message(sprintf("  -> %d docs, %d inserted/updated", nrow(knowledge), n))
 
+    step("wikipedia specs by generation")
+    generations <- fetch_generations()
+    n <- db_upsert(con, "car_generation", generations, key = c("make", "model", "generation"))
+    detail$generation_rows <- nrow(generations); detail$generation_changed <- n
+    message(sprintf("  -> %d generations, %d inserted/updated", nrow(generations), n))
+
     step("wikimedia car pictures")
     images <- fetch_car_images()
     n <- db_upsert(con, "car_image", images, key = c("make", "model"))

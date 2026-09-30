@@ -8,6 +8,7 @@ garage, at that time).
 """
 
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -16,6 +17,9 @@ import asyncpg
 
 from phronesis import db
 from phronesis.tools import garages, knowledge
+
+# Which tools he reaches for shows up beside the requests in the server's log.
+log = logging.getLogger("uvicorn.error")
 
 AREAS = [
     "engine",
@@ -81,11 +85,13 @@ SCHEMAS = [
     ),
     _fn(
         "car_facts",
-        "Facts about a car model: what kind of car it is, the years it was made, where it was built, "
-        "and a short summary. Look it up before stating specs or history.",
+        "Facts about a car model: its specs by generation (engines, gearboxes, drive, size, weight, "
+        "years made), what kind of car it is, where it was built, and a short summary. Give the year "
+        "when you know it, to get that generation's specs. Look it up before stating specs or history.",
         {
             "make": {"type": "string", "description": "e.g. Toyota"},
             "model": {"type": "string", "description": "e.g. Wish"},
+            "year": {"type": "integer", "description": "The car's year, if known"},
         },
         ["model"],
     ),
@@ -263,6 +269,7 @@ async def run(name: str, arguments: str, ctx: Context) -> Outcome:
         args = json.loads(arguments or "{}")
     except json.JSONDecodeError:
         return Outcome({"error": "The arguments weren't valid JSON."})
+    log.info("tool %s %s", name, json.dumps(args, ensure_ascii=False)[:200])
     try:
         return await _run(name, args, ctx)
     except db.NoDatabase:
@@ -346,8 +353,9 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
                 year = args.get("year") if isinstance(args.get("year"), int) else None
                 return Outcome(await knowledge.car_prices(conn, str(args["model"]), year, ctx.now))
             if name == "car_facts":
+                year = args.get("year") if isinstance(args.get("year"), int) else None
                 return Outcome(
-                    await knowledge.car_facts(conn, args.get("make"), str(args["model"]))
+                    await knowledge.car_facts(conn, args.get("make"), str(args["model"]), year)
                 )
             return Outcome(await knowledge.part_knowledge(conn, str(args["topic"])))
 
