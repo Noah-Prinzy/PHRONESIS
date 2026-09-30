@@ -1,9 +1,10 @@
-// Phone sign-in codes for local dev: `pnpm auth:code [+256...]`
+// Sign-in codes for local dev: `pnpm auth:code [+256... | email]`
 // Codes live in the better-auth `verification` table; value is "code:sendCount".
 import { spawnSync } from "node:child_process";
 
-const phone = process.argv[2]?.replace(/[^+\d]/g, "");
-const where = phone ? `where identifier = '${phone}'` : "";
+// Email codes are stored as "sign-in-otp-<email>"; phone codes under the number itself.
+const who = process.argv[2]?.replace(/[^+\w@.-]/g, "");
+const where = who ? `where identifier like '%${who}'` : "";
 
 const sql = `
 select identifier,

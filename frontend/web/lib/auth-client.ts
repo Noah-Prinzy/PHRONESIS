@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react"
-import { phoneNumberClient } from "better-auth/client/plugins"
+import { emailOTPClient, phoneNumberClient } from "better-auth/client/plugins"
 
 export const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:4000"
 
@@ -7,5 +7,5 @@ export const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localho
 export const authClient = createAuthClient({
   baseURL: backendUrl,
   fetchOptions: { credentials: "include" },
-  plugins: [phoneNumberClient()],
+  plugins: [emailOTPClient(), phoneNumberClient()],
 })

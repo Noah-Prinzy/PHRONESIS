@@ -84,6 +84,8 @@ export type Card =
         slots: string[]
       }
     }
+  /** Before the first booking: confirm the number the garage will call, with a code. */
+  | { type: 'verify_phone'; phone: string | null }
   | {
       type: 'booking'
       booking: {

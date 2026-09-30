@@ -5,12 +5,26 @@ import {
   RiCalendarLine,
   RiCheckLine,
   RiMapPin2Line,
+  RiPhoneLine,
   RiRouteLine,
   RiStarFill,
   RiTimeLine,
 } from "@remixicon/react"
-import { describeCar, en, ugx, whenInKampala, type Card, type CarFacts, type Urgency } from "@phronesis/shared"
+import {
+  describeCar,
+  en,
+  formatPhone,
+  toInternational,
+  ugx,
+  whenInKampala,
+  type Card,
+  type CarFacts,
+  type Urgency,
+} from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { api } from "@/lib/api"
+import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 
 const t = en.cards
@@ -18,6 +32,7 @@ const t = en.cards
 type FindingCard = Extract<Card, { type: "finding" }>
 type GarageCard = Extract<Card, { type: "garage" }>
 type BookingCard = Extract<Card, { type: "booking" }>
+type VerifyPhoneCard = Extract<Card, { type: "verify_phone" }>
 
 const label = "text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase"
 const box = "ph-answer flex flex-col gap-3 bg-card p-4 ring-1 ring-foreground/5 shadow-xs"
@@ -270,6 +285,111 @@ function Booked({ card }: { card: BookingCard }) {
 }
 
 /**
+ * Before your first booking: the number the garage will call, confirmed with a
+ * code. Once it is, he's asked to go ahead and book.
+ */
+function VerifyPhone({ card, onAsk, busy }: { card: VerifyPhoneCard; onAsk: (text: string) => void; busy: boolean }) {
+  const saved = card.phone?.replace(/^\+256/, "") ?? ""
+  const [number, setNumber] = useState(saved)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [code, setCode] = useState("")
+  const [working, setWorking] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const o = en.onboarding
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const phone = toInternational(number)
+    if (!phone) return setError(o.errors.phone)
+    setWorking(true)
+    setError(null)
+    // A new number is saved to your account first (not if another account has it).
+    const saved = phone === card.phone ? "saved" : await api.me.savePhone(phone)
+    if (saved !== "saved") {
+      setWorking(false)
+      return setError(saved === "taken" ? o.errors.taken : o.errors.unreachable)
+    }
+    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: phone })
+    setWorking(false)
+    if (error) return setError(o.errors.unreachable)
+    setSentTo(phone)
+  }
+
+  const confirm = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!sentTo || code.length !== 6) return
+    setWorking(true)
+    setError(null)
+    // The number is already yours, so confirming it marks it confirmed; you stay signed in as you are.
+    const { error } = await authClient.phoneNumber.verify({ phoneNumber: sentTo, code, disableSession: true })
+    setWorking(false)
+    if (error) return setError(o.errors.code)
+    setDone(true)
+    onAsk(t.ask.verified)
+  }
+
+  return (
+    <section className={box} aria-label={t.verifyPhone}>
+      <div className="flex items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center bg-brand/10 text-brand">
+          {done ? <RiCheckLine className="size-5" /> : <RiPhoneLine className="size-5" />}
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className={label}>{done ? t.verified : t.verifyPhone}</span>
+          <h3 className="font-heading text-xl font-semibold">{sentTo ? formatPhone(sentTo) : o.phoneLabel}</h3>
+        </div>
+      </div>
+      {!done &&
+        (sentTo ? (
+          <form onSubmit={confirm} className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">{t.verifySent(formatPhone(sentTo))}</p>
+            <div className="flex gap-2">
+              <Input
+                autoFocus
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  setError(null)
+                }}
+                aria-label={o.codeLabel}
+                placeholder={o.codePlaceholder}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+              />
+              <Button type="submit" size="lg" disabled={code.length !== 6 || working || busy}>
+                {o.confirm}
+              </Button>
+            </div>
+            <Button type="button" variant="ghost" size="sm" className="self-start" disabled={working} onClick={() => setSentTo(null)}>
+              {o.resend}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={send} className="flex items-end gap-2">
+            <span className="flex h-10 items-center text-sm text-muted-foreground">+256</span>
+            <Input
+              value={number}
+              onChange={(e) => {
+                setNumber(e.target.value)
+                setError(null)
+              }}
+              aria-label={o.phoneLabel}
+              placeholder={o.phonePlaceholder}
+              autoComplete="tel-national"
+              inputMode="tel"
+            />
+            <Button type="submit" size="lg" disabled={!number.trim() || working}>
+              {o.sendCode}
+            </Button>
+          </form>
+        ))}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </section>
+  )
+}
+
+/**
  * What he put on screen with his latest reply. The car card isn't drawn: your
  * car shows under the header instead. `onAsk` sends a button's words to him as
  * if you'd said them.
@@ -303,6 +423,8 @@ export function Cards({
       <Garage key={i} card={card} onAsk={onAsk} busy={busy} />
     ) : card.type === "booking" ? (
       <Booked key={i} card={card} />
+    ) : card.type === "verify_phone" ? (
+      <VerifyPhone key={i} card={card} onAsk={onAsk} busy={busy} />
     ) : null
   )
   if (!floating) return <div className="flex w-full flex-col gap-3 self-stretch xl:text-left">{list}</div>

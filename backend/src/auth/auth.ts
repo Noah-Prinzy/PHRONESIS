@@ -1,13 +1,14 @@
 import { betterAuth } from 'better-auth'
-import { phoneNumber } from 'better-auth/plugins'
+import { emailOTP, phoneNumber } from 'better-auth/plugins'
 import { Pool } from 'pg'
 import { env } from '../env.js'
+import { sendCodeByEmail } from './email.js'
 import { sendCodeOnWhatsApp } from './whatsapp.js'
 
 /**
- * Sign-in. Everyone signs in with their phone number (garages confirm bookings
- * and mobile money pays through it); Google is a shortcut that still asks for
- * the number afterwards. Accounts live in our own Postgres.
+ * Sign-in: Google (almost every Android phone has an account), or a code by
+ * email. Your phone number is asked for but only confirmed, with a code, when
+ * it first matters: your first garage booking. Accounts live in our own Postgres.
  */
 export const auth = betterAuth({
   baseURL: env.backendUrl,
@@ -18,6 +19,12 @@ export const auth = betterAuth({
     ? { google: { clientId: env.google.clientId, clientSecret: env.google.clientSecret } }
     : {},
   plugins: [
+    emailOTP({
+      otpLength: 6,
+      expiresIn: 300,
+      sendVerificationOTP: ({ email, otp }) => sendCodeByEmail(email, otp),
+    }),
+    // Confirming your number (at your first booking); older accounts still sign in with it.
     phoneNumber({
       otpLength: 6,
       expiresIn: 300,

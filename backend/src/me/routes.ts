@@ -62,3 +62,19 @@ me.put('/conversation', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
   const [created] = await sql!`insert into conversation (user_id, turns) values (${userId}, ${turns}) returning id`
   return c.json({ id: created.id })
 })
+
+// Your number, as you gave it. Sign-in won't let you change it directly (a number can
+// sign you in), so it's saved here unconfirmed; a code confirms it at your first booking.
+me.put('/phone', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { phoneNumber?: unknown } | null
+  const phone = typeof body?.phoneNumber === 'string' ? body.phoneNumber : ''
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return c.json({ error: 'Expected { phoneNumber: "+256..." }' }, 400)
+  const user = c.get('user')
+  const [taken] = await sql!`select 1 from "user" where "phoneNumber" = ${phone} and id <> ${user.id}`
+  if (taken) return c.json({ error: 'That number belongs to another account' }, 409)
+  await sql!`
+    update "user" set "phoneNumber" = ${phone}, "updatedAt" = now(),
+      "phoneNumberVerified" = case when "phoneNumber" = ${phone} then "phoneNumberVerified" else false end
+    where id = ${user.id}`
+  return c.json({ ok: true })
+})

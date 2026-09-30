@@ -157,6 +157,15 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id, turns }),
         }).then((r) => r.id),
+      /** The number garages call, saved as given; it's confirmed with a code at your first booking. */
+      async savePhone(phoneNumber: string): Promise<'saved' | 'taken' | 'failed'> {
+        const res = await request(`${baseUrl}/me/phone`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ phoneNumber }),
+        }).catch(() => null)
+        return res?.ok ? 'saved' : res?.status === 409 ? 'taken' : 'failed'
+      },
     },
   }
 }

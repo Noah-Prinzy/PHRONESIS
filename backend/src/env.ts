@@ -22,6 +22,10 @@ export const env = {
       : null,
   // Demo sign-in: any 6-digit code is accepted and nothing is sent. Never in production.
   demoCodes: process.env.AUTH_DEMO_CODES === 'true' && process.env.NODE_ENV !== 'production',
+  // Sign-in codes by email (Resend); without a key, codes print in the log.
+  email: process.env.RESEND_API_KEY
+    ? { resendKey: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM || 'Phronesis <onboarding@resend.dev>' }
+    : null,
   // Sign-in codes over WhatsApp; without these, codes print in the log.
   whatsapp:
     process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_TOKEN

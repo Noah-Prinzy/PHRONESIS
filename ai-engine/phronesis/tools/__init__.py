@@ -415,6 +415,18 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
         return Outcome(garage, card, memo)
 
     if name == "book_garage":
+        # The garage confirms by phone, so the number is confirmed first (once, at the first booking).
+        who = await pool.fetchrow(
+            'select "phoneNumber" as phone, "phoneNumberVerified" as confirmed from "user" where id = $1',
+            ctx.user_id,
+        )
+        if not who or not who["confirmed"]:
+            phone = who["phone"] if who else None
+            return Outcome(
+                {"needs_confirmed_phone": True, "phone": phone},
+                {"type": "verify_phone", "phone": phone},
+                "[Asked them to confirm their phone number before booking]",
+            )
         slot = datetime.fromisoformat(args["slot"])
         async with pool.acquire() as conn:
             booking = await garages.book(
