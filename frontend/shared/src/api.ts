@@ -32,6 +32,8 @@ export interface CarImage {
   author: string | null
   license: string | null
   page: string
+  /** Set when the photo is of their car's generation, e.g. "Second generation (T260)". */
+  generation?: string | null
 }
 
 export interface Booking {

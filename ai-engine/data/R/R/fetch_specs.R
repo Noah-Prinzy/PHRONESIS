@@ -144,6 +144,17 @@ production_years <- function(production) {
   c(min(years), to)
 }
 
+# A box's picture ("2010 Toyota Premio.jpg", or "[[File:x.jpg|..]]") -> its Commons
+# details (800 px copy, author, licence), or NULL.
+generation_image <- function(image) {
+  if (is.null(image) || is.na(image) || grepl("{{", image, fixed = TRUE)) return(NULL)
+  file <- sub("^\\s*\\[*\\s*(File|Image):", "", image, ignore.case = TRUE)
+  file <- trimws(sub("[|\\]<].*$", "", file))
+  file <- sub("\\s*<!--.*$", "", file)
+  if (!grepl("\\.(jpe?g|png|webp)$", file, ignore.case = TRUE)) return(NULL)
+  commons_info(file)
+}
+
 # One model -> a row per generation box that has specs.
 model_generations <- function(make, model) {
   rows <- list()
@@ -153,10 +164,12 @@ model_generations <- function(make, model) {
     page <- wikitext(title)
     if (is.null(page)) next
     for (box in infoboxes(page$text)) {
-      f <- lapply(box_fields(box), clean_wiki)
+      raw <- box_fields(box)
+      f <- lapply(raw, clean_wiki)
       if (is.null(f$engine) || is.na(f$engine)) next  # the article's overview box, not a generation
       if (!is.null(codes) && !grepl(codes, f$model_code %||% "")) next
       years <- production_years(f$production %||% NA_character_)
+      pic <- generation_image(raw$image)
       rows[[length(rows) + 1]] <- tibble::tibble(
         make = make, model = model,
         generation = f$name %||% page$title,
@@ -170,6 +183,13 @@ model_generations <- function(make, model) {
         article = page$title,
         source_url = paste0("https://en.wikipedia.org/wiki/", gsub(" ", "_", page$title)),
         license = "CC BY-SA 4.0",
+        image_file = pic$file %||% NA_character_,
+        image_url = pic$image_url %||% NA_character_,
+        image_width = as.integer(pic$width %||% NA),
+        image_height = as.integer(pic$height %||% NA),
+        image_page = pic$page_url %||% NA_character_,
+        image_author = pic$author %||% NA_character_,
+        image_license = pic$license %||% NA_character_,
         fetched_at = Sys.time()
       )
     }

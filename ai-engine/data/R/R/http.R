@@ -49,6 +49,25 @@ ph_get <- function(url, kind, name, max_age_days = 1, delay_secs = 2, quiet = FA
   enc2utf8(text)
 }
 
+# A file (spreadsheets, images) saved as-is, with the same identity, throttle and
+# cache. Returns the local path, or NULL if it couldn't be fetched.
+ph_download <- function(url, kind, name, max_age_days = 30, delay_secs = 1.5) {
+  path <- cache_path(kind, name)
+  if (cache_fresh(path, max_age_days)) return(path)
+  req <- httr2::request(url) |>
+    httr2::req_user_agent(USER_AGENT) |>
+    httr2::req_throttle(1 / delay_secs) |>
+    httr2::req_retry(max_tries = 3) |>
+    httr2::req_error(body = function(resp) NULL)
+  resp <- try(httr2::req_perform(req, path = path), silent = TRUE)
+  if (inherits(resp, "try-error") || httr2::resp_status(resp) != 200) {
+    unlink(path)
+    warning("download failed: ", url)
+    return(NULL)
+  }
+  path
+}
+
 # JSON GET with the same discipline (used for the MediaWiki and SPARQL APIs).
 ph_get_json <- function(url, kind, name, max_age_days = 1, delay_secs = 2, quiet = TRUE) {
   text <- ph_get(url, kind, name, max_age_days = max_age_days, delay_secs = delay_secs, quiet = quiet)

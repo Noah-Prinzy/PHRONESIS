@@ -205,7 +205,7 @@ export function Account({ onClose }: { onClose: () => void }) {
                     {/* eslint-disable-next-line @next/next/no-img-element -- served by Wikimedia, credited below */}
                     <img
                       src={car.image.url}
-                      alt={t.carPhoto(describeCar(car))}
+                      alt={t.carPhoto(describeCar(car), Boolean(car.image.generation))}
                       width={car.image.width ?? undefined}
                       height={car.image.height ?? undefined}
                       loading="lazy"

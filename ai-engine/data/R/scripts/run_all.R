@@ -110,6 +110,12 @@ main <- function() {
     detail$generation_rows <- nrow(generations); detail$generation_changed <- n
     message(sprintf("  -> %d generations, %d inserted/updated", nrow(generations), n))
 
+    step("official fuel consumption (Japan, MLIT)")
+    fuel <- fetch_fuel()
+    n <- db_upsert(con, "car_fuel", fuel, key = "row_key")
+    detail$fuel_rows <- nrow(fuel); detail$fuel_changed <- n
+    message(sprintf("  -> %d versions, %d inserted/updated", nrow(fuel), n))
+
     step("wikimedia car pictures")
     images <- fetch_car_images()
     n <- db_upsert(con, "car_image", images, key = c("make", "model"))

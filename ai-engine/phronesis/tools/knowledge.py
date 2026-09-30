@@ -93,30 +93,101 @@ def _spec(g: dict[str, Any]) -> dict[str, Any]:
     return {k: (v[:300] if isinstance(v, str) else v) for k, v in out.items() if v}
 
 
+async def _rows_for(
+    conn: asyncpg.Connection, table: str, make: str | None, model: str, order: str
+) -> list[dict[str, Any]]:
+    """A model's rows in one of the pipeline's tables: the model as filed first, else a close name."""
+    name = model.strip()
+    full = f"{make} {name}".strip() if make else name
+    rows = await conn.fetch(
+        f"""with found as (
+              select *, case when model ilike $1 or make || ' ' || model ilike $2 then 1 else 2 end as how
+              from {table}
+              where model ilike $1 or make || ' ' || model ilike $2 or model ilike '%' || $1 || '%')
+            select * from found where how = (select min(how) from found) order by {order}""",
+        name,
+        full,
+    )
+    return [dict(r) for r in rows]
+
+
 async def generations(
     conn: asyncpg.Connection, make: str | None, model: str, year: int | None
 ) -> dict[str, Any] | None:
     """Specs by generation (Wikipedia's infoboxes): the one for their year, or all of them."""
-    name = model.strip()
-    full = f"{make} {name}".strip() if make else name
-    rows = await conn.fetch(
-        """with found as (
-             select *, case when model ilike $1 or make || ' ' || model ilike $2 then 1 else 2 end as how
-             from car_generation
-             where model ilike $1 or make || ' ' || model ilike $2 or model ilike '%' || $1 || '%')
-           select * from found where how = (select min(how) from found) order by year_from""",
-        name,
-        full,
-    )
-    if not rows:
+    gens = await _rows_for(conn, "car_generation", make, model, "year_from")
+    if not gens:
         return None
-    gens = [dict(r) for r in rows]
     source = sorted({g["source_url"] for g in gens})
     if year:
         g = pick_generation(gens, year)
         if g:
             return {"for_year": year, **_spec(g), "source": g["source_url"]}
     return {"generations": [_spec(g) for g in gens], "source": source}
+
+
+# Lab tests, newest (closest to real driving) first.
+TESTS = ("WLTC", "JC08", "10-15")
+
+
+def pick_listing_year(on_sale: list[int], year: int | None, until: int | None = None) -> int | None:
+    """Which year's official list speaks for their car: the first one from their car's year
+    on (the lists begin with 2012 cars), as long as it's still the same generation (`until`).
+    Without a year, the latest."""
+    if not on_sale:
+        return None
+    if not year:
+        return max(on_sale)
+    later = [y for y in on_sale if year <= y <= (until or 9999)]
+    return min(later) if later else None
+
+
+def _km(lo: float, hi: float) -> str:
+    return f"{lo:g}" if lo == hi else f"{lo:g}–{hi:g}"
+
+
+def fuel_figures(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One year's list of a model -> a figure per engine size, fuel and drive."""
+    groups: dict[tuple, list[dict[str, Any]]] = {}
+    for r in rows:
+        key = (r["fuel"], float(r["displacement_l"] or 0), r["drive"] or "")
+        groups.setdefault(key, []).append(r)
+    out = []
+    for (fuel, litres, drive), rs in sorted(
+        groups.items(), key=lambda kv: (kv[0][1], kv[0][0], kv[0][2])
+    ):
+        lo = min(float(r["km_per_l_min"]) for r in rs)
+        hi = max(float(r["km_per_l_max"]) for r in rs)
+        out.append(
+            {
+                "engine": f"{litres:g} L {fuel}" if litres else fuel,
+                "drive": drive or None,
+                "km_per_litre": _km(lo, hi),
+                "litres_per_100km": _km(round(100 / hi, 1), round(100 / lo, 1)),
+            }
+        )
+    return out[:10]
+
+
+async def official_fuel(
+    conn: asyncpg.Connection, make: str | None, model: str, year: int | None, until: int | None
+) -> dict[str, Any] | None:
+    """Japan's certified fuel figures for their car (MLIT lists), or None if there are none."""
+    rows = await _rows_for(conn, "car_fuel", make, model, "on_sale")
+    listed = pick_listing_year(sorted({r["on_sale"] for r in rows}), year, until)
+    if listed is None:
+        return None
+    that_year = [r for r in rows if r["on_sale"] == listed]
+    test = next((t for t in TESTS if any(r["test"] == t for r in that_year)), that_year[0]["test"])
+    chosen = [r for r in that_year if r["test"] == test]
+    return {
+        "figures": fuel_figures(chosen),
+        "as_listed_for": listed,
+        "test": f"{test} (Japan's official lab test)",
+        "note": "Official figures. Real driving uses more fuel, especially in Kampala traffic: "
+        "say so, roughly 20–30% more than a JC08 figure, 10–20% more than WLTC.",
+        "source": chosen[0]["source_url"],
+    }
 
 
 def _intro(text: str, limit: int = 700) -> str:
@@ -150,12 +221,20 @@ async def car_facts(
         f"%{model.strip()}%",
     )
     specs = await generations(conn, make, model, year)
-    if not fact and not article and not specs:
+    # Fuel figures only speak for their car if the list is from the same generation.
+    gens = await _rows_for(conn, "car_generation", make, model, "year_from")
+    gen = pick_generation(gens, year) if year else None
+    fuel = await official_fuel(conn, make, model, year, gen["year_to"] if gen else None)
+    if not fact and not article and not specs and not fuel:
         return {"found": False, "note": f"Nothing on file about the {name}."}
     out: dict[str, Any] = {"found": True}
     if specs:
         out["specs"] = specs
-        out["specs_note"] = "From Wikipedia. Fuel consumption and top speed aren't in these; give those as typical figures."
+        out["specs_note"] = "From Wikipedia. Top speed isn't in these; give it as a typical figure."
+    out["fuel"] = fuel or {
+        "note": "No official figure for this car (not on Japan's lists from 2012 on): "
+        "give a typical one, and say so."
+    }
     if fact:
         years = [fact["production_start"], fact["production_end"]]
         out["facts"] = {

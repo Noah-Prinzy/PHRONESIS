@@ -16,13 +16,25 @@ me.use('*', async (c, next) => {
 })
 
 me.get('/car', async (c) => {
-  // With a picture of the model when we have one, and who took it (the licence needs the credit).
+  // With a picture of the model when we have one, and who took it (the licence needs the credit):
+  // the generation their year belongs to (the newer where two overlap), else today's model.
   const [car] = await sql!`
     select c.make, c.model, c.year, c.engine, c.fuel,
-      case when i.image_url is null then null else json_build_object(
-        'url', i.image_url, 'width', i.width, 'height', i.height, 'author', i.author,
-        'license', i.license, 'page', i.page_url) end as image
+      case
+        when g.image_url is not null then json_build_object(
+          'url', g.image_url, 'width', g.image_width, 'height', g.image_height, 'author', g.image_author,
+          'license', g.image_license, 'page', g.image_page, 'generation', g.generation)
+        when i.image_url is not null then json_build_object(
+          'url', i.image_url, 'width', i.width, 'height', i.height, 'author', i.author,
+          'license', i.license, 'page', i.page_url)
+      end as image
     from car c
+    left join lateral (
+      select * from car_generation g
+      where lower(g.make) = lower(c.make) and lower(g.model) = lower(c.model) and g.image_url is not null
+        and c.year between g.year_from and coalesce(g.year_to, 9999)
+      order by g.year_from desc limit 1
+    ) g on true
     left join car_image i on lower(i.make) = lower(c.make) and lower(i.model) = lower(c.model)
     where c.user_id = ${c.get('user').id} order by c.updated_at desc limit 1`
   return c.json({ car: car ?? null })
