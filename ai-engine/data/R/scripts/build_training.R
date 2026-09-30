@@ -2,7 +2,12 @@
 # Every example carries provenance in `meta` (source, url, license, fetched)
 # so attribution survives into training. Run from ai-engine/data/R:
 #   Rscript scripts/build_training.R
-# Writes to ai-engine/training/.
+# Writes <name>.jsonl (train) and <name>.valid.jsonl (a held-back 10%) to
+# ai-engine/training/, plus manifest.json.
+#
+# Only cars on Ugandan roads, only parts drivers deal with, and answers kept
+# short and plain: Phronesis speaks in a few sentences, so his examples should
+# too. The persona's system prompt is added at training time, not here.
 
 Sys.setenv(RENV_CONFIG_SANDBOX_ENABLED = "FALSE")
 for (f in list.files("R", full.names = TRUE)) source(f, encoding = "UTF-8")
@@ -10,121 +15,150 @@ suppressPackageStartupMessages(library(dplyr))
 
 # ai-engine/data/R/scripts -> ai-engine/training
 OUT_DIR <- Sys.getenv("TRAINING_DIR", "../../training")
+MAX_ANSWER <- 600
+VALID_SHARE <- 10  # one example in ten is held back for validation
 
-fmt_ugx <- function(x) formatC(x, format = "d", big.mark = ",")
+# The cars on Ugandan roads: the same list the pictures come from.
+UGANDA_MODELS <- IMAGE_MODELS
 
-# One chat-format example. Keep answers under ~1500 chars, cut at a paragraph.
+# 32,487,500 -> "32.5 million"
+millions <- function(x) {
+  m <- round(x / 1e6, 1)
+  paste(format(m, nsmall = if (m %% 1 == 0) 0 else 1, trim = TRUE), "million")
+}
+
+# Plain text: no pronunciation guides, no doubled spaces, cut at a sentence.
+tidy <- function(text, limit = MAX_ANSWER) {
+  text <- gsub("\\s*\\((Japanese|Hepburn|Chinese|Korean)[^)]*\\)", "", text)
+  text <- gsub("[ \t]+", " ", text)
+  text <- trimws(gsub("\n{2,}", "\n\n", text))
+  if (nchar(text) <= limit) return(text)
+  cut <- substr(text, 1, limit)
+  stops <- gregexpr("[.!?](\\s|$)", cut)[[1]]
+  end <- max(stops)
+  if (end > limit / 3) substr(cut, 1, end) else cut
+}
+
+# "Alternator (automotive)" -> "alternator"; keeps acronyms like "ABS".
+plain_name <- function(title) {
+  name <- trimws(sub("\\s*\\(.*\\)$", "", title))
+  words <- strsplit(name, " ", fixed = TRUE)[[1]]
+  words <- ifelse(grepl("^[A-Z0-9-]{2,}$", words), words, tolower(words))
+  paste(words, collapse = " ")
+}
+
+# One chat-format example.
 example <- function(question, answer, source, url = NA, license = NA, fetched = NA) {
-  answer <- trimws(answer)
-  if (nchar(answer) > 1500) {
-    cut <- substr(answer, 1, 1500)
-    last <- max(gregexpr("\n\n", cut)[[1]])
-    if (last > 400) answer <- substr(cut, 1, last - 1) else answer <- cut
-  }
   list(
     messages = list(
       list(role = "user", content = question),
-      list(role = "assistant", content = answer)
+      list(role = "assistant", content = tidy(answer))
     ),
     meta = list(source = source, url = url, license = license, fetched = fetched)
   )
 }
 
 # Split a plaintext Wikipedia extract into intro + named sections.
-wiki_sections <- function(content) {
+wiki_sections <- function(content, skip = NULL) {
   lines <- strsplit(content, "\n", fixed = TRUE)[[1]]
   heads <- grep("^=+ .+ =+$", lines)
   if (length(heads) == 0) {
     return(list(list(heading = NA_character_, body = trimws(paste(lines, collapse = "\n")))))
   }
-  first <- heads[[1]]
   out <- list()
-  intro <- trimws(paste(lines[seq_len(first - 1)], collapse = "\n"))
+  intro <- trimws(paste(lines[seq_len(heads[[1]] - 1)], collapse = "\n"))
   if (nchar(intro) > 0) out[[length(out) + 1]] <- list(heading = NA_character_, body = intro)
   bounds <- c(heads, length(lines) + 1)
+  boring <- "^(See also|References|External links|Notes|Further reading|Bibliography|Citations|Gallery)$"
   for (i in seq_along(heads)) {
     body <- trimws(paste(lines[(heads[[i]] + 1):(bounds[[i + 1]] - 1)], collapse = "\n"))
     heading <- trimws(gsub("^=+\\s*|\\s*=+$", "", lines[[heads[[i]]]]))
-    if (nchar(body) > 150 && !grepl("^See also$|^References$|^External links$|^Notes$|^Further reading$|^Bibliography$|^Citations$", heading)) {
-      out[[length(out) + 1]] <- list(heading = heading, body = body)
-    }
+    if (nchar(body) <= 150 || grepl(boring, heading)) next
+    if (!is.null(skip) && grepl(skip, heading, ignore.case = TRUE)) next
+    out[[length(out) + 1]] <- list(heading = heading, body = body)
   }
-  out[seq_len(min(length(out), 12))]
+  out[seq_len(min(length(out), 8))]
 }
 
 # --- builders ----------------------------------------------------------------
 
-knowledge_examples <- function(docs, intro_q, section_q) {
+knowledge_examples <- function(docs, intro_q, section_q, name = identity, skip = NULL) {
   out <- list()
   for (i in seq_len(nrow(docs))) {
     d <- docs[i, ]
-    # "List of auto parts" is an index page, not a part itself.
-    if (is.na(d$content) || nchar(d$content) < 200 || grepl("^List of", d$title)) next
-    for (s in wiki_sections(d$content)) {
-      q <- if (is.na(s$heading)) sprintf(intro_q, d$title)
-        else sprintf(section_q, s$heading, d$title)
+    if (is.na(d[["content"]]) || nchar(d[["content"]]) < 200) next
+    subject <- name(d[["title"]])
+    for (s in wiki_sections(d[["content"]], skip)) {
+      q <- if (is.na(s$heading)) sprintf(intro_q, subject) else sprintf(section_q, subject, s$heading)
       out[[length(out) + 1]] <- example(
-        q, s$body, d$source, d$source_url, d$license,
-        format(as.Date(d$fetched_at))
+        q, s$body, d[["source"]], d[["source_url"]], d[["license"]],
+        format(as.Date(d[["fetched_at"]]))
       )
     }
   }
   out
 }
 
+# Prices per model and five-year band ("2010-2014"), as asked for them.
 price_examples <- function(listings) {
   out <- list()
-  listings <- listings |>
-    mutate(price_ugx = as.numeric(price_ugx))  # bigint -> integer64
-  per_model <- listings |>
-    filter(!is.na(price_ugx), price_ugx > 1e6) |>  # drop junk prices
-    group_by(make, model) |>
+  bands <- listings |>
+    mutate(price_ugx = as.numeric(price_ugx)) |>  # bigint -> integer64
+    filter(!is.na(price_ugx), price_ugx > 1e6, !is.na(year)) |>
+    mutate(model = tools::toTitleCase(tolower(model)), from = (year %/% 5) * 5, to = from + 4) |>
+    group_by(make, model, from, to) |>
     summarise(n = n(), med = median(price_ugx), lo = quantile(price_ugx, .25),
-              hi = quantile(price_ugx, .75), years = paste(range(year, na.rm = TRUE), collapse = "-"),
-              fetched = max(as.Date(last_seen_at)), .groups = "drop") |>
+              hi = quantile(price_ugx, .75), fetched = max(as.Date(last_seen_at)), .groups = "drop") |>
     filter(n >= 3)
-  for (i in seq_len(nrow(per_model))) {
-    r <- per_model[i, ]
-    q <- sprintf("What should I expect to pay for a used %s in Uganda?", r$model)
+  for (i in seq_len(nrow(bands))) {
+    r <- bands[i, ]
+    car <- sprintf("%d-%d %s %s", r$from, r$to, r$make, r$model)
+    q <- sprintf("How much does a used %s cost in Uganda?", car)
     a <- sprintf(
-      "Based on %d current listings on jiji.ug (model years %s, checked %s), a used %s %s typically asks %s to %s, around %s at the middle of the range. Asking prices vary with year, mileage and condition, so treat this as a guide and compare a few cars before you buy.",
-      r$n, r$years, format(r$fetched), r$make, r$model, fmt_ugx(r$lo), fmt_ugx(r$hi), fmt_ugx(r$med)
+      "Sellers on Jiji were asking about %s to %s shillings for a %s in %s, with most around %s. Mileage and condition move the price a lot, so compare a few before you buy.",
+      millions(r$lo), millions(r$hi), car, format(r$fetched, "%B %Y"), millions(r$med)
     )
     out[[length(out) + 1]] <- example(q, a, "jiji.ug", license = "third-party listings", fetched = format(r$fetched))
   }
   out
 }
 
-# Wikidata dates arrive as "2008-01-01T00:00:00Z" — show just the year-month.
-fmt_wd_date <- function(x) {
-  if (is.na(x)) return(NA_character_)
-  m <- regmatches(x, regexec("^([0-9]{4})(-[0-9]{2})?", x))[[1]]
-  if (length(m) < 2 || m[2] == "") x else if (is.na(m[3])) m[2] else paste0(m[2], m[3])
-}
+# Wikidata dates arrive as "2008-01-01T00:00:00Z": just the year.
+year_of <- function(x) if (is.na(x)) NA_character_ else substr(x, 1, 4)
 
 model_fact_examples <- function(models) {
   out <- list()
-  m <- models |> filter(!is.na(manufacturer)) |>
-    distinct(label, .keep_all = TRUE)
+  wanted <- vapply(seq_len(nrow(models)), function(i) {
+    label <- models$label[[i]]
+    any(vapply(seq_len(nrow(UGANDA_MODELS)), function(j) {
+      grepl(UGANDA_MODELS$make[[j]], label, ignore.case = TRUE) &&
+        grepl(sprintf("\\b%s\\b", UGANDA_MODELS$model[[j]]), label, ignore.case = TRUE)
+    }, logical(1)))
+  }, logical(1))
+  m <- models[wanted, ] |> filter(!is.na(manufacturer)) |> distinct(label, .keep_all = TRUE)
   for (i in seq_len(nrow(m))) {
     r <- m[i, ]
-    facts <- c()
-    if (!is.na(r$class)) facts <- c(facts, sprintf("a %s", tolower(r$class)))
-    if (!is.na(r$body)) facts <- c(facts, sprintf("its body style being a %s", tolower(r$body)))
-    when <- NULL
-    if (!is.na(r$production_start)) when <- fmt_wd_date(r$production_start)
-    if (!is.na(r$production_end)) {
-      end <- fmt_wd_date(r$production_end)
-      when <- if (is.null(when)) paste("until", end) else paste(when, "to", end)
+    kind <- NA_character_
+    # Wikidata sometimes files a model under itself ("Nissan Note (E11)" is a "Nissan Note"): not a kind.
+    for (k in c(r$body, r$class)) {
+      if (is.na(k) || tolower(k) %in% c("car", "car model", "automobile model")) next
+      if (grepl(tolower(k), tolower(r$label), fixed = TRUE)) next
+      kind <- tolower(k)
+      break
     }
-    if (!is.na(r$inception) && is.null(when)) when <- paste("introduced in", fmt_wd_date(r$inception))
-    if (!is.null(when)) facts <- c(facts, if (grepl("^introduced in", when)) when else paste("in production", when))
-    if (!is.na(r$assembly)) facts <- c(facts, sprintf("assembled in %s", r$assembly))
-    if (length(facts) == 0) next
+    from <- year_of(if (!is.na(r$production_start)) r$production_start else r$inception)
+    to <- year_of(r$production_end)
+    made <- if (!is.na(from) && !is.na(to)) sprintf("made from %s to %s", from, to)
+      else if (!is.na(from)) sprintf("made since %s", from) else NA_character_
+    parts <- c(
+      if (!is.na(kind)) sprintf("a %s", kind),
+      sprintf("from %s", r$manufacturer),
+      if (!is.na(made)) made,
+      if (!is.na(r$assembly)) sprintf("built in %s", r$assembly)
+    )
+    if (is.na(kind) && is.na(made)) next  # nothing worth saying
     q <- sprintf("What kind of car is the %s?", r$label)
-    a <- sprintf("The %s is %s, made by %s.", r$label, paste(facts, collapse = ", "), r$manufacturer)
-    desc <- trimws(sub("[.]$", "", r$description %||% ""))
-    if (!is.na(desc) && nzchar(desc) && tolower(desc) != "car model") a <- paste(a, desc, ".")
+    a <- sprintf("The %s is %s.", r$label, paste(parts, collapse = ", "))
     out[[length(out) + 1]] <- example(
       q, a, "wikidata.org",
       url = paste0("https://www.wikidata.org/wiki/", r$wikidata_id),
@@ -134,47 +168,64 @@ model_fact_examples <- function(models) {
   out
 }
 
+# Deterministic: the same question always lands on the same side of the split.
+is_valid <- function(question) {
+  h <- digest::digest(question, algo = "xxhash32")
+  strtoi(substr(h, 1, 6), 16L) %% VALID_SHARE == 0
+}
+
 write_examples <- function(name, examples) {
   dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
-  path <- file.path(OUT_DIR, sprintf("%s.jsonl", name))
-  lines <- vapply(examples, jsonlite::toJSON, character(1), auto_unbox = TRUE, null = "null")
-  writeLines(lines, path, useBytes = TRUE)
-  message(sprintf("  %-16s %5d examples  -> %s", name, length(examples), path))
-  length(examples)
+  qs <- vapply(examples, function(e) e$messages[[1]]$content, character(1))
+  examples <- examples[!duplicated(qs)]
+  qs <- qs[!duplicated(qs)]
+  valid <- vapply(qs, is_valid, logical(1))
+  to_lines <- function(xs) vapply(xs, jsonlite::toJSON, character(1), auto_unbox = TRUE, null = "null")
+  writeLines(enc2utf8(to_lines(examples[!valid])), file.path(OUT_DIR, sprintf("%s.jsonl", name)), useBytes = TRUE)
+  writeLines(enc2utf8(to_lines(examples[valid])), file.path(OUT_DIR, sprintf("%s.valid.jsonl", name)), useBytes = TRUE)
+  message(sprintf("  %-14s %4d train  %3d valid", name, sum(!valid), sum(valid)))
+  c(train = sum(!valid), valid = sum(valid))
 }
 
 main <- function() {
   con <- db_connect()
-
-  parts <- DBI::dbGetQuery(con, "select title, content, source_url, license, fetched_at from knowledge_doc where kind = 'part'")
-  mfg <- DBI::dbGetQuery(con, "select title, content, source_url, license, fetched_at from knowledge_doc where kind = 'manufacturing'")
-  wiki_models <- DBI::dbGetQuery(con, "select title, content, source_url, license, fetched_at from knowledge_doc where kind = 'model'")
-  listings <- DBI::dbGetQuery(con, "select make, model, year, price_ugx, last_seen_at from listing where last_seen_at > now() - interval '7 days'")
-  models <- DBI::dbGetQuery(con, "select wikidata_id, label, description, manufacturer, class, body, production_start, production_end, inception, assembly, fetched_at from car_model")
+  docs <- function(kind) DBI::dbGetQuery(con, sprintf(
+    "select source, title, content, source_url, license, fetched_at from knowledge_doc where kind = '%s'", kind))
+  parts <- docs("part")
+  mfg <- docs("manufacturing")
+  wiki_models <- docs("model") |> filter(!grepl("concept", title, ignore.case = TRUE))
+  listings <- DBI::dbGetQuery(con, "select make, model, year, price_ugx, last_seen_at from listing where last_seen_at > now() - interval '30 days' and title ilike '%' || model || '%'")
+  models <- DBI::dbGetQuery(con, "select wikidata_id, label, manufacturer, class, body, production_start, production_end, inception, assembly, fetched_at from car_model")
   run <- DBI::dbGetQuery(con, "select id, started_at from data_run where status = 'ok' order by id desc limit 1")
 
   message("building training sets ...")
-  counts <- c(
+  counts <- list(
     parts = write_examples("parts", knowledge_examples(
-      parts, "What is a %s on a car, and what does it do?", "What about the %s of a %s?")),
+      parts, "What does the %s do on a car?", "Tell me more about the %s: %s.", name = plain_name)),
     manufacturing = write_examples("manufacturing", knowledge_examples(
-      mfg, "How does %s work in car manufacturing?", "What happens during %s in %s?")),
+      mfg, "What is %s, in making cars?", "Tell me more about %s: %s.", name = plain_name)),
     car_models = write_examples("car_models", knowledge_examples(
-      wiki_models, "What should I know about the %s?", "What is the %s of the %s?")),
+      wiki_models, "What should I know about the %s?", "Tell me about the %s: %s.",
+      skip = "concept|motorsport|racing|sales|award|marketing|recall|safety rating|reception")),
     prices = write_examples("prices", price_examples(listings)),
     model_facts = write_examples("model_facts", model_fact_examples(models))
   )
 
   manifest <- list(
     generated_at = format(Sys.time(), tz = "UTC"),
+    format = "chat messages (user, assistant), one example per line; add the persona system prompt at training time",
     data_run = if (nrow(run)) list(id = run$id[1], started_at = format(run$started_at[1], tz = "UTC")) else NULL,
     files = list()
   )
   for (n in names(counts)) {
-    manifest$files[[n]] <- list(file = sprintf("%s.jsonl", n), examples = counts[[n]])
+    manifest$files[[n]] <- list(
+      train = sprintf("%s.jsonl", n), valid = sprintf("%s.valid.jsonl", n),
+      train_examples = unname(counts[[n]]["train"]), valid_examples = unname(counts[[n]]["valid"])
+    )
   }
   writeLines(jsonlite::toJSON(manifest, auto_unbox = TRUE, pretty = TRUE), file.path(OUT_DIR, "manifest.json"))
-  message("total: ", sum(counts), " examples; manifest -> ", file.path(OUT_DIR, "manifest.json"))
+  total <- sum(vapply(counts, sum, numeric(1)))
+  message("total: ", total, " examples; manifest -> ", file.path(OUT_DIR, "manifest.json"))
 
   DBI::dbDisconnect(con)
 }

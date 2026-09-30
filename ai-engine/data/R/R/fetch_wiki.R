@@ -64,13 +64,35 @@ wiki_extract <- function(titles, max_age_days = 7) {
   dplyr::bind_rows(out) |> dplyr::distinct(.data$title, .keep_all = TRUE)
 }
 
-# Auto parts taxonomy: members of the Wikipedia auto-parts category.
-fetch_wiki_parts <- function(max_age_days = 14) {
-  url <- "https://en.wikipedia.org/w/api.php?action=query&list=categorymembers&cmtype=page&cmlimit=500&format=json&cmtitle=Category:Auto%20parts"
-  js <- ph_get_json(url, "wikipedia", "category-auto-parts.json", max_age_days = max_age_days)
-  if (is.null(js)) return(NULL)
-  titles <- vapply(js$query$categorymembers, function(m) m$title, character(1))
-  wiki_extract(titles, max_age_days = max_age_days) |>
+# The parts drivers actually deal with: what wears, fails and gets replaced in
+# a Kampala garage. (The Wikipedia auto-parts category was mostly curiosities:
+# rumble seats, hubcap spinners, a patent case; and it had no brake pads.)
+EVERYDAY_PARTS <- c(
+  # brakes
+  "Brake pad", "Disc brake", "Drum brake", "Brake fluid", "Anti-lock braking system",
+  # engine and ignition
+  "Spark plug", "Ignition coil", "Timing belt (camshaft)", "Serpentine belt", "Head gasket",
+  "Cylinder head", "Engine knocking", "Motor oil", "Oil filter", "Air filter",
+  # fuel and air
+  "Fuel pump", "Fuel injection", "Mass flow sensor", "Oxygen sensor", "Throttle",
+  # cooling
+  "Radiator (engine cooling)", "Water pump", "Antifreeze", "Thermostat",
+  # electrics
+  "Alternator (automotive)", "Starter (engine)", "Automotive battery", "Engine control unit",
+  "On-board diagnostics", "Check engine light", "Headlamp",
+  # drivetrain
+  "Clutch", "Manual transmission", "Automatic transmission", "Continuously variable transmission",
+  "Constant-velocity joint", "Drive shaft", "Differential (mechanical device)",
+  # suspension and steering
+  "Shock absorber", "MacPherson strut", "Ball joint", "Tie rod", "Bushing (isolator)",
+  "Anti-roll bar", "Power steering", "Wheel alignment",
+  # wheels, exhaust, comfort
+  "Tire", "Catalytic converter", "Muffler", "Exhaust manifold",
+  "Automobile air conditioning", "Windscreen wiper"
+)
+
+fetch_wiki_parts <- function(parts = EVERYDAY_PARTS, max_age_days = 14) {
+  wiki_extract(parts, max_age_days = max_age_days) |>
     dplyr::mutate(kind = "part", license = "CC BY-SA 4.0 (Wikipedia)")
 }
 

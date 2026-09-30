@@ -17,6 +17,9 @@ shape_listings <- function(df) {
       model = tools::toTitleCase(sub("^toyota\\s+", "", query)),
       last_seen_at = fetched_at
     ) |>
+    # Jiji's search also returns other cars (a search for Allion brings back
+    # Land Cruisers): keep a listing only if its title names its model.
+    filter(grepl(model, title, ignore.case = TRUE)) |>
     select(source, listing_id, url, title, make, model, year, price_ugx,
            description, attrs, region, query, last_seen_at)
 }
@@ -80,6 +83,8 @@ main <- function() {
     listings <- shape_listings(fetch_jiji(pages = 5))
     n <- db_upsert(con, "listing", listings, key = c("source", "listing_id"))
     db_touch_seen(con, listings)  # unchanged rows still need their last_seen_at bumped
+    # Listings filed under the wrong model by earlier runs go.
+    DBI::dbExecute(con, "delete from listing where model is not null and title not ilike '%' || model || '%'")
     detail$listing_rows <- nrow(listings); detail$listing_changed <- n
     message(sprintf("  -> %d listings, %d inserted/updated", nrow(listings), n))
 
@@ -96,6 +101,14 @@ main <- function() {
       shape_knowledge(fetch_wiki_models())
     ) |> distinct(title, .keep_all = TRUE)
     n <- db_upsert(con, "knowledge_doc", knowledge, key = c("source", "title"))
+    # The parts list is curated: articles no longer on it (the old category sweep) go.
+    kept <- knowledge$title[knowledge$kind == "part"]
+    if (length(kept)) {
+      DBI::dbExecute(con, sprintf(
+        "delete from knowledge_doc where kind = 'part' and title not in (%s)",
+        paste(DBI::dbQuoteString(con, kept), collapse = ", ")
+      ))
+    }
     detail$knowledge_rows <- nrow(knowledge); detail$knowledge_changed <- n
     message(sprintf("  -> %d docs, %d inserted/updated", nrow(knowledge), n))
 

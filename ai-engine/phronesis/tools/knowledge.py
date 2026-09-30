@@ -27,7 +27,8 @@ async def car_prices(
 ) -> dict[str, Any]:
     rows = await conn.fetch(
         """select year, price_ugx from listing
-           where model ilike $1 and price_ugx > 1000000 and last_seen_at > $2""",
+           where model ilike $1 and title ilike '%' || $1 || '%'
+             and price_ugx > 1000000 and last_seen_at > $2""",
         model.strip(),
         now - FRESH,
     )
