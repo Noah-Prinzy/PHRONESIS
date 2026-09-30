@@ -25,15 +25,23 @@ def _round(ugx: float) -> int:
 async def car_prices(
     conn: asyncpg.Connection, model: str, year: int | None, now: Any
 ) -> dict[str, Any]:
+    # The model as filed ("C-Class", or "Mercedes-Benz C-Class"); failing that, words in the
+    # listing titles ("C200", "Corolla Fielder").
     rows = await conn.fetch(
-        """select year, price_ugx from listing
-           where model ilike $1 and title ilike '%' || $1 || '%'
-             and price_ugx > 1000000 and last_seen_at > $2""",
+        """with found as (
+             select make, model, year, price_ugx,
+                    case when model ilike $1 or make || ' ' || model ilike $1 then 1 else 2 end as how
+             from listing
+             where (model ilike $1 or make || ' ' || model ilike $1 or title ilike '%' || $1 || '%')
+               and price_ugx > 1000000 and last_seen_at > $2)
+           select make, model, year, price_ugx from found where how = (select min(how) from found)""",
         model.strip(),
         now - FRESH,
     )
     if not rows:
         return {"found": False, "note": f"No current listings for a {model}."}
+    named = {f"{r['make']} {r['model']}" for r in rows}
+    model = named.pop() if len(named) == 1 else model
     matched = rows
     if year:
         near = [r for r in rows if r["year"] and abs(r["year"] - year) <= YEAR_SPAN]

@@ -7,19 +7,11 @@ suppressPackageStartupMessages(library(dplyr))
 
 step <- function(label) message("[", format(Sys.time(), "%H:%M:%S"), "] ", label, " ...")
 
-# jiji rows -> the listing table. The query is "toyota premio"; make/model
-# come from splitting it, since every query is Toyota for now.
+# jiji rows -> the listing table. Make and model come from the feed each
+# listing was found in, which Jiji filters by the car's real model.
 shape_listings <- function(df) {
   df |>
-    mutate(
-      source = "jiji.ug",
-      make = "Toyota",
-      model = tools::toTitleCase(sub("^toyota\\s+", "", query)),
-      last_seen_at = fetched_at
-    ) |>
-    # Jiji's search also returns other cars (a search for Allion brings back
-    # Land Cruisers): keep a listing only if its title names its model.
-    filter(grepl(model, title, ignore.case = TRUE)) |>
+    mutate(source = "jiji.ug", last_seen_at = fetched_at) |>
     select(source, listing_id, url, title, make, model, year, price_ugx,
            description, attrs, region, query, last_seen_at)
 }
@@ -80,11 +72,11 @@ main <- function() {
   ok <- TRUE
   tryCatch({
     step("jiji.ug listings")
-    listings <- shape_listings(fetch_jiji(pages = 5))
+    listings <- shape_listings(fetch_jiji())
     n <- db_upsert(con, "listing", listings, key = c("source", "listing_id"))
     db_touch_seen(con, listings)  # unchanged rows still need their last_seen_at bumped
-    # Listings filed under the wrong model by earlier runs go.
-    DBI::dbExecute(con, "delete from listing where model is not null and title not ilike '%' || model || '%'")
+    # Listings from the old keyword searches were often other cars; the model feeds replace them.
+    DBI::dbExecute(con, "delete from listing where source = 'jiji.ug' and query not like 'tag:%'")
     detail$listing_rows <- nrow(listings); detail$listing_changed <- n
     message(sprintf("  -> %d listings, %d inserted/updated", nrow(listings), n))
 

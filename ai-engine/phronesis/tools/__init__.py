@@ -74,7 +74,7 @@ SCHEMAS = [
         "Real asking prices for a used model in Uganda from this week's listings. Look it up before "
         "you say what a car costs to buy; never guess a price.",
         {
-            "model": {"type": "string", "description": "e.g. Premio, Harrier, Land Cruiser"},
+            "model": {"type": "string", "description": "e.g. Premio, Fielder, X-Trail, Forester, C-Class, Range Rover"},
             "year": {"type": "integer", "description": "The year they have in mind, if any"},
         },
         ["model"],

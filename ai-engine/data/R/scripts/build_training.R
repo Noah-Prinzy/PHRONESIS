@@ -194,7 +194,7 @@ main <- function() {
   parts <- docs("part")
   mfg <- docs("manufacturing")
   wiki_models <- docs("model") |> filter(!grepl("concept", title, ignore.case = TRUE))
-  listings <- DBI::dbGetQuery(con, "select make, model, year, price_ugx, last_seen_at from listing where last_seen_at > now() - interval '30 days' and title ilike '%' || model || '%'")
+  listings <- DBI::dbGetQuery(con, "select make, model, year, price_ugx, last_seen_at from listing where last_seen_at > now() - interval '30 days'")  # model feeds: already the right car
   models <- DBI::dbGetQuery(con, "select wikidata_id, label, manufacturer, class, body, production_start, production_end, inception, assembly, fetched_at from car_model")
   run <- DBI::dbGetQuery(con, "select id, started_at from data_run where status = 'ok' order by id desc limit 1")
 
