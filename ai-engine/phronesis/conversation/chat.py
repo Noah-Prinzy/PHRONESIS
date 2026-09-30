@@ -7,6 +7,7 @@ from typing import Any
 from phronesis import tools
 from phronesis.conversation import model as llm
 from phronesis.conversation.persona import system_prompt
+from phronesis.conversation.speech import SpeechGate
 from phronesis.settings import settings
 from phronesis.tools.garages import KAMPALA
 
@@ -84,18 +85,23 @@ async def reply(
     ]
 
     spoken = Unbracketed()
+    gate = SpeechGate()  # only words meant for the person are said
     for _ in range(MAX_TOOL_ROUNDS):
         said = ""
         calls: list[llm.ToolCall] = []
         async for kind, value in _one_round(messages):
             if kind == "text":
                 said += value
-                if words := spoken(value):
+                if words := gate.feed(spoken(value)):
                     yield {"delta": words}
             else:
                 calls = value
         if not calls:
+            if words := gate.flush():
+                yield {"delta": words}
             return
+        if words := gate.drop():
+            yield {"delta": words}
         messages.append(
             {
                 "role": "assistant",

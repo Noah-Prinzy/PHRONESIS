@@ -45,7 +45,8 @@ def events(monkeypatch: pytest.MonkeyPatch, behaviour) -> list[object]:
 
 def test_streams_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     got = events(monkeypatch, {"main": ["Hello", " Noah."]})
-    assert got == [{"delta": "Hello"}, {"delta": " Noah."}, "[DONE]"]
+    # Words go out a sentence at a time, once the speech check has seen the sentence is fit to say.
+    assert got == [{"delta": "Hello Noah."}, "[DONE]"]
 
 
 def test_falls_back_when_the_main_model_fails_before_speaking(
@@ -60,9 +61,8 @@ def test_never_restarts_a_reply_that_has_begun(monkeypatch: pytest.MonkeyPatch) 
         monkeypatch,
         {"main": (["That squeal is"], llm.ModelError("dropped")), "backup": ["SHOULD NOT APPEAR"]},
     )
-    assert got[0] == {"delta": "That squeal is"}
-    assert "error" in got[1]
-    assert len(got) == 2
+    # The half-sentence never went out, and the backup never started the reply over.
+    assert len(got) == 1 and "error" in got[0]
 
 
 def test_reports_an_error_when_every_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,10 +112,10 @@ def test_runs_a_tool_then_carries_on(monkeypatch: pytest.MonkeyPatch) -> None:
         "/chat", json={"messages": [{"role": "user", "content": "Oil leak"}]}
     )
     got = [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: {")]
-    assert got[0] == {"delta": "It's the gasket."}
+    assert got[0] == {"delta": "It's the gasket. "}
     assert got[1]["card"]["type"] == "finding" and got[1]["card"]["title"] == "Oil leak"
     assert got[2]["memo"].startswith("[On screen: your finding — Oil leak")
-    assert got[3] == {"delta": " Shall I find a garage?"}
+    assert got[3] == {"delta": "Shall I find a garage?"}
     # The model saw its own tool call and the result before carrying on.
     assert rounds[1][-2]["tool_calls"][0]["function"]["name"] == "show_finding"
     assert rounds[1][-1]["role"] == "tool"
@@ -126,13 +126,13 @@ def test_never_says_bracketed_notes_aloud(monkeypatch: pytest.MonkeyPatch) -> No
         monkeypatch, {"main": ["You're booked. [Booked: kato", "-auto, 10:00]", " See you."]}
     )
     said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
-    assert said == "You're booked.  See you."
+    assert said == "You're booked. See you."
 
 
 def test_drops_leaked_scraps_of_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     got = events(monkeypatch, {"main": ["Details are on your screen.", "\n}"]})
     said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
-    assert said == "Details are on your screen.\n"
+    assert said.strip() == "Details are on your screen."
 
 
 def test_hologram_steps_are_cleaned_for_the_app() -> None:
@@ -170,3 +170,20 @@ def test_drops_markdown_he_cannot_say(monkeypatch: pytest.MonkeyPatch) -> None:
     got = events(monkeypatch, {"main": ["Would you like a **garage**?", "****"]})
     said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
     assert said == "Would you like a garage?"
+
+
+def test_never_says_his_thinking(monkeypatch: pytest.MonkeyPatch) -> None:
+    got = events(
+        monkeypatch,
+        {
+            "main": [
+                "The user asks why it squeals. ",
+                "I should call show_finding first. ",
+                "<think>maybe pads</think>",
+                "It's your brake pads. ",
+                "Shall I find a garage?",
+            ]
+        },
+    )
+    said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
+    assert said == "It's your brake pads. Shall I find a garage?"

@@ -49,7 +49,13 @@ async def stream_turn(
         raise ModelError(f"Unknown MODEL_PROVIDER {settings.model_provider!r}")
 
     headers = {"Authorization": f"Bearer {settings.model_api_key}", "X-Title": "Phronesis"}
-    body: dict[str, Any] = {"model": model, "messages": messages, "stream": True}
+    # Models that reason keep it out of the reply; the app only ever gets what he says.
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "reasoning": {"exclude": True},
+    }
     if tools:
         body["tools"] = tools
     timeout = httpx.Timeout(60, connect=10)
