@@ -1,19 +1,20 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { RiCameraLine, RiCloseLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
 import { en, takeSentences, withObservations, type Card, type CarFacts, type Shown, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { usePartOfDay } from "@/hooks/use-part-of-day"
+import { usePartOfDay, type PartOfDay } from "@/hooks/use-part-of-day"
 import { PATIENCE_MS, useSpeechRecognition, type Heard, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { clock, MediaProblem, prepare } from "@/lib/media"
+import { Account } from "./account"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { Camera, type CameraMode } from "./camera"
@@ -21,6 +22,21 @@ import { CarLine, Cards } from "./cards"
 import { Hologram } from "./hologram/hologram"
 import { Pinned, ShowSheet, Tray, type Pending } from "./show"
 import { VoiceLine, type Presence } from "./voice-line"
+
+/** How you came to Home from onboarding: his first words there close sign-up. */
+export type Arrival = "signedUp" | "later" | "returning"
+type Greeting = PartOfDay | "again" | "unfinished" | Arrival
+
+/** The day you last opened the app, so a second visit gets a lighter hello. */
+const OPENED = "ph-opened"
+
+function openedToday(): boolean {
+  try {
+    return localStorage.getItem(OPENED) === new Date().toDateString()
+  } catch {
+    return false
+  }
+}
 
 /** How long hearing a recording properly may take before the live words are used instead. */
 const HEARING_TIMEOUT_MS = 6000
@@ -82,9 +98,12 @@ function readPatience(): Patience {
  *
  * `ready` is false while the intro plays over it: the page is laid out (the
  * intro's drop lands on this voice line), but his greeting waits for it to end.
- * `name` is your first name, when he knows it.
+ * `name` is your first name, when he knows it; `arrival`, how you came here from onboarding.
+ *
+ * Account opens over this room rather than in place of it (at /account, so
+ * Back closes it), so the conversation, his voice and the hologram carry on.
  */
-export function Home({ ready = true, name }: { ready?: boolean; name?: string }) {
+export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: string; arrival?: Arrival }) {
   const [history, setHistory] = useState<Turn[]>([])
   const [spoken, setSpoken] = useState<Spoken[]>([])
   const [rest, setRest] = useState(false)
@@ -153,7 +172,37 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   const [holo, setHolo] = useState<{ card: Extract<Card, { type: "hologram" }>; from: number; done: boolean } | null>(null)
   const stage = useRef<HTMLElement>(null)
   const day = usePartOfDay()
-  const greeting = name ? en.greeting.named[day](name) : en.greeting[day]
+  // One short hello that fits how you arrived: from sign-up, back to an unfinished conversation,
+  // a second visit today, or the first (by part of day).
+  const [seenToday] = useState(() => typeof window !== "undefined" && openedToday())
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPENED, new Date().toDateString())
+    } catch {
+      // storage blocked: every visit is the first
+    }
+  }, [])
+  const kind: Greeting = arrival ?? (restored > 0 ? "unfinished" : seenToday ? "again" : day)
+  const hello = en.greeting.hello[kind](name)
+  const ask = en.greeting.ask[kind]
+
+  // Account, over the room. Its address is /account, so Back (or a link) opens and closes it.
+  const accountOpen = usePathname() === "/account"
+  const pushedAccount = useRef(false)
+  // The tab's title follows the panel (the address changes without a new page, so it isn't updated for us).
+  useEffect(() => {
+    document.title = accountOpen ? `${en.account.title} · Phronesis` : "Phronesis"
+  }, [accountOpen])
+  const openAccount = () => {
+    pushedAccount.current = true
+    window.history.pushState(null, "", "/account")
+  }
+  const closeAccount = useCallback(() => {
+    if (pushedAccount.current) {
+      pushedAccount.current = false
+      window.history.back()
+    } else window.history.replaceState(null, "", "/")
+  }, [])
 
   // Captions follow his voice: a sentence appears when he starts saying it.
   // How many sentences he's said in this reply, and how many before his hologram appeared:
@@ -170,6 +219,15 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       setSaid((n) => n + 1)
     }, [setSaid])
   )
+
+  // Straight from onboarding he's been talking, so he says this hello too: it closes sign-up.
+  const greeted = useRef(false)
+  const { say } = voice
+  useEffect(() => {
+    if (!ready || !arrival || greeted.current) return
+    greeted.current = true
+    say(`${hello} ${ask}`)
+  }, [ready, arrival, hello, ask, say])
 
   const send = useCallback(
     async (text: string, heard?: Heard) => {
@@ -365,6 +423,16 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   // The car sits in the space left free: left of a docked card, above his captions (and a sheet on phones).
   const frame = { dx: roomy && floatingCard ? 190 : 0, dy: roomy ? 110 : floatingCard ? 170 : 120 }
 
+  // Esc puts the car away, the way its ✕ does (panels and sheets close themselves first).
+  useEffect(() => {
+    if (!onCar) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog]")) setHolo(null)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onCar])
+
   // Keep his latest words in view as they arrive.
   useEffect(() => {
     const el = stage.current
@@ -414,12 +482,23 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             variant="outline"
             size="icon-lg"
             aria-label={en.account.open}
-            render={<Link href="/account" />}
-            nativeButton={false}
+            aria-haspopup="dialog"
+            aria-expanded={accountOpen}
+            onClick={openAccount}
             className="font-heading text-base font-semibold text-brand"
           >
             {(name ?? "").charAt(0).toUpperCase() || "?"}
           </Button>
+          <Sheet open={accountOpen} onOpenChange={(open) => !open && closeAccount()}>
+            <SheetContent
+              side="right"
+              showCloseButton={false}
+              // In from the right, where its button is, and back out the same way; a fade if you'd rather less motion.
+              className="w-full duration-300 ease-[cubic-bezier(.22,.8,.26,1)] data-[side=right]:w-full data-[side=right]:data-ending-style:translate-x-full data-[side=right]:data-starting-style:translate-x-full sm:max-w-md data-[side=right]:sm:max-w-md motion-reduce:data-[side=right]:data-ending-style:translate-x-0 motion-reduce:data-[side=right]:data-starting-style:translate-x-0"
+            >
+              <Account onClose={closeAccount} />
+            </SheetContent>
+          </Sheet>
           <Sheet>
             <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
               <RiFileListLine />
@@ -482,18 +561,19 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             {hearing.interim ? (
               <Sentence text={hearing.interim} className="inline" />
             ) : (
-              <span className="text-muted-foreground">{en.greeting.ask}</span>
+              <span className="text-muted-foreground">{en.greeting.listening}</span>
             )}
             <span className="text-brand">|</span>
           </p>
         ) : !started ? (
           <>
             <Sentence
-              text={greeting}
-              ms={400}
+              key={hello}
+              text={hello}
+              ms={arrival ? 0 : 400}
               className="font-heading text-4xl leading-tight font-semibold md:text-6xl xl:text-7xl"
             />
-            <Sentence text={en.greeting.ask} ms={700} className="text-lg text-muted-foreground md:text-2xl" />
+            <Sentence key={ask} text={ask} ms={arrival ? 500 : 700} className="text-lg text-muted-foreground md:text-2xl" />
             {error && <p className="text-sm text-destructive">{error}</p>}
           </>
         ) : (
@@ -593,7 +673,10 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             <RiCameraLine />
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        {/* What he's doing (listening, thinking, speaking), for screen readers too. */}
+        <p role="status" className="text-xs text-muted-foreground">
+          {hint}
+        </p>
         <ShowSheet
           open={showing}
           onOpenChange={setShowing}

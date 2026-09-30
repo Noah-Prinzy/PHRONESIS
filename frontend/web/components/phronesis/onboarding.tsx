@@ -1,21 +1,28 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { RiGoogleFill } from "@remixicon/react"
-import { en, firstName, formatPhone, toInternational } from "@phronesis/shared"
+import { RiGoogleFill, RiMailLine } from "@remixicon/react"
+import { en, firstName, toInternational } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { usePartOfDay } from "@/hooks/use-part-of-day"
 import { useVoice } from "@/hooks/use-voice"
+import { api } from "@/lib/api"
 import { authClient, backendUrl } from "@/lib/auth-client"
 import { Wordmark } from "./brand"
+import type { Arrival } from "./home"
 import { Captions, type Spoken } from "./captions"
 import { VoiceLine, type Presence } from "./voice-line"
 
 const t = en.onboarding
 const silent = () => 0
 
-type Step = "name" | "phone" | "code" | "done"
+/** The name you typed, kept while Google signs you in (the page reloads on the way back). */
+const PENDING_NAME = "ph-name"
+/** You chose to give your number later; he doesn't ask again until you book. */
+export const PHONE_LATER = "ph-phone-later"
+
+type Step = "name" | "method" | "email" | "code" | "phone"
 
 /** What he says on arriving at a step. A new object each time, so saying it again is a new turn. */
 interface Turn {
@@ -23,7 +30,7 @@ interface Turn {
   lines: string[]
 }
 
-/** Someone already signed in (with Google) who still needs to add their number. */
+/** Someone already signed in (back from Google, say) who hasn't given a phone number yet. */
 export interface Signed {
   name: string
 }
@@ -36,19 +43,40 @@ function explain(error: { code?: string; status?: number }): string {
   if (!error.status) return t.errors.unreachable
   if (code.includes("EXIST")) return t.errors.taken
   if (code.includes("TOO_MANY") || error.status === 429) return t.errors.tooMany
+  if (code.includes("EMAIL")) return t.errors.email
   if (code.includes("PHONE")) return t.errors.phone
   if (code.includes("OTP") || code.includes("CODE")) return t.errors.code
   return t.errors.unreachable
 }
 
+function remember(key: string, value: string | null, store: () => Storage) {
+  try {
+    if (value === null) store().removeItem(key)
+    else store().setItem(key, value)
+  } catch {
+    // storage blocked: nothing to remember
+  }
+}
+
+function recall(key: string, store: () => Storage): string | null {
+  try {
+    return store().getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const session = () => sessionStorage
+const local = () => localStorage
+
 /**
- * Onboarding: he greets you, asks your name, then signs you up in
- * conversation — your phone number, then the code he texts to it. Google is a
- * shortcut for the name; the number is still needed, since garages confirm
- * bookings and mobile money pays through it.
+ * Onboarding: he greets you, asks your name, then how you'd like to sign in —
+ * Google, or a code by email. Last, your phone number, so garages can confirm
+ * bookings; it's only confirmed with a code when you first book.
  *
- * Same room, same voice line as Home (the intro's drop lands on it), so when
- * you're done, Home simply takes over.
+ * Same room, same voice line as Home (the intro's drop lands on it). There's no
+ * "you're all set" here: your last answer hands straight over to Home, whose
+ * first words close sign-up and open the conversation in one line.
  */
 export function Onboarding({
   ready = true,
@@ -57,23 +85,30 @@ export function Onboarding({
 }: {
   ready?: boolean
   signed?: Signed | null
-  onDone: (name: string) => void
+  onDone: (name: string, arrival: Arrival) => void
 }) {
   const day = usePartOfDay()
-  const [name, setName] = useState(() => (signed ? firstName(signed.name) : ""))
+  // Back from Google: the name you typed before you went beats the one Google has.
+  const [pending] = useState(() => (signed ? recall(PENDING_NAME, session) : null))
+  const [name, setName] = useState(() => pending ?? (signed ? firstName(signed.name) : ""))
   const [turn, setTurn] = useState<Turn>(() =>
-    signed
-      ? { step: "phone", lines: [t.askPhoneAfterGoogle(firstName(signed.name))] }
-      : { step: "name", lines: [en.greeting[day], t.intro, t.askName] }
+    signed && name
+      ? { step: "phone", lines: [t.askPhone(name)] }
+      : { step: "name", lines: signed ? [t.askName] : [en.greeting[day], t.intro, t.askName] }
   )
   const [spoken, setSpoken] = useState<Spoken[]>([])
   const [draft, setDraft] = useState("")
-  const [phone, setPhone] = useState("")
+  const [email, setEmail] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const [google, setGoogle] = useState(false)
   const room = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!pending) return
+    remember(PENDING_NAME, null, session)
+    void authClient.updateUser({ name: pending })
+  }, [pending])
 
   // Sentences whose words have all appeared on screen.
   const [shown, setShown] = useState<ReadonlySet<number>>(() => new Set())
@@ -91,14 +126,15 @@ export function Onboarding({
     return stop
   }, [ready, turn, say, stop])
 
-  // Google is offered only once the backend has its keys; in demo mode any code works.
+  // Google is offered only once the backend has its keys; in demo mode codes are only logged.
+  const [google, setGoogle] = useState(false)
   const [demo, setDemo] = useState(false)
   useEffect(() => {
     fetch(`${backendUrl}/auth-config`)
       .then((r) => r.json())
-      .then((c: { google?: boolean; demoCodes?: boolean }) => {
+      .then((c: { google?: boolean; demoCodes?: boolean; email?: boolean }) => {
         setGoogle(Boolean(c.google))
-        setDemo(Boolean(c.demoCodes))
+        setDemo(!c.email)
       })
       .catch(() => {})
   }, [])
@@ -121,13 +157,18 @@ export function Onboarding({
     turn.lines.forEach((text) => reveal({ id: nextId++, text, ms: 0 }))
   }
 
-  const sendCode = async (number: string) => {
+  const sendCode = async (to: string) => {
     setBusy(true)
     setError(null)
-    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: number })
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: to, type: "sign-in" })
     setBusy(false)
     if (error) setError(explain(error))
     return !error
+  }
+
+  const google_ = () => {
+    remember(PENDING_NAME, name, session)
+    void authClient.signIn.social({ provider: "google", callbackURL: window.location.origin + "/" })
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -138,52 +179,65 @@ export function Onboarding({
     if (turn.step === "name") {
       const first = firstName(value)
       setName(first)
+      if (!signed) return go("method", [t.askMethod(first)])
+      setBusy(true)
+      await authClient.updateUser({ name: first })
+      setBusy(false)
       return go("phone", [t.askPhone(first)])
     }
 
-    if (turn.step === "phone") {
-      const number = toInternational(value)
-      if (!number) return setError(t.errors.phone)
-      if (!(await sendCode(number))) return
-      setPhone(number)
-      return go("code", [t.askCode(formatPhone(number))])
+    if (turn.step === "email") {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return setError(t.errors.email)
+      if (!(await sendCode(value))) return
+      setEmail(value)
+      return go("code", [t.askCode(value)])
     }
 
     if (turn.step === "code") {
       setBusy(true)
       setError(null)
-      const { data, error } = await authClient.phoneNumber.verify({
-        phoneNumber: phone,
-        code: value,
-        // Signed in with Google: add the number to that account instead of making a new one.
-        updatePhoneNumber: Boolean(signed),
-      })
-      if (error || !data) {
-        setBusy(false)
-        return setError(error ? explain(error) : t.errors.unreachable)
-      }
-      // A new account is named after its number until you tell it otherwise.
-      const isNew = !signed && data.user.name === phone
-      if (isNew) await authClient.updateUser({ name })
+      // A new account takes the name you gave; an existing one keeps its own.
+      const { data, error } = await authClient.signIn.emailOtp({ email, otp: value, name })
       setBusy(false)
-      const known = isNew || signed ? name : firstName(data.user.name)
-      go("done", [isNew || signed ? t.welcome(known) : t.welcomeBack(known)])
+      if (error || !data) return setError(error ? explain(error) : t.errors.unreachable)
+      const known = firstName(data.user.name) || name
       setName(known)
+      const phone = (data.user as { phoneNumber?: string | null }).phoneNumber
+      return phone ? onDone(known, "returning") : go("phone", [t.askPhoneAgain])
+    }
+
+    if (turn.step === "phone") {
+      const number = toInternational(value)
+      if (!number) return setError(t.errors.phone)
+      setBusy(true)
+      setError(null)
+      // Saved as given; he confirms it with a code when you first book.
+      const saved = await api.me.savePhone(number)
+      setBusy(false)
+      if (saved !== "saved") return setError(saved === "taken" ? t.errors.taken : t.errors.unreachable)
+      stop()
+      return onDone(name, "signedUp")
     }
   }
 
-  // Once he has said you're all set, Home takes over.
-  useEffect(() => {
-    if (turn.step !== "done" || !asked) return
-    const id = setTimeout(() => onDone(name), 1200)
-    return () => clearTimeout(id)
-  }, [turn.step, asked, name, onDone])
+  const later = () => {
+    remember(PHONE_LATER, "1", local)
+    stop()
+    onDone(name, "later")
+  }
 
   const resend = async () => {
-    if (await sendCode(phone)) setNote(t.resent)
+    if (await sendCode(email)) setNote(t.resent)
   }
 
   const presence: Presence = voice.speaking ? "speaking" : busy || (ready && !asked) ? "thinking" : "idle"
+  const field = {
+    name: { label: t.namePlaceholder, placeholder: t.namePlaceholder, auto: "given-name", mode: "text", go: t.next },
+    email: { label: t.emailLabel, placeholder: t.emailPlaceholder, auto: "email", mode: "email", go: t.sendCode },
+    code: { label: t.codeLabel, placeholder: t.codePlaceholder, auto: "one-time-code", mode: "numeric", go: t.confirm },
+    phone: { label: t.phoneLabel, placeholder: t.phonePlaceholder, auto: "tel-national", mode: "tel", go: t.save },
+  } as const
+  const input = turn.step in field ? field[turn.step as keyof typeof field] : null
 
   return (
     <main ref={room} className="ph-room relative flex min-h-svh flex-col">
@@ -203,7 +257,22 @@ export function Onboarding({
           />
         )}
 
-        {asked && turn.step !== "done" && (
+        {asked && turn.step === "method" && (
+          <div className="ph-answer flex flex-col gap-3 md:max-w-md">
+            {google && (
+              <Button type="button" size="lg" onClick={google_}>
+                <RiGoogleFill data-icon="inline-start" />
+                {t.google}
+              </Button>
+            )}
+            <Button type="button" variant={google ? "outline" : "default"} size="lg" onClick={() => go("email", [t.askEmail])}>
+              <RiMailLine data-icon="inline-start" />
+              {t.useEmail}
+            </Button>
+          </div>
+        )}
+
+        {asked && input && (
           <form onSubmit={submit} className="ph-answer flex flex-col gap-4 md:max-w-md">
             <div className="flex items-end gap-3">
               {turn.step === "phone" && (
@@ -212,49 +281,29 @@ export function Onboarding({
               <Input
                 key={turn.step}
                 autoFocus
+                type={turn.step === "email" ? "email" : "text"}
                 value={draft}
                 onChange={(e) => {
                   const v = turn.step === "code" ? e.target.value.replace(/\D/g, "").slice(0, 6) : e.target.value
                   setDraft(v)
                   setError(null)
                 }}
-                aria-label={turn.step === "name" ? t.namePlaceholder : turn.step === "phone" ? t.phoneLabel : t.codeLabel}
+                aria-label={input.label}
                 aria-invalid={Boolean(error) || undefined}
-                placeholder={
-                  turn.step === "name" ? t.namePlaceholder : turn.step === "phone" ? t.phonePlaceholder : t.codePlaceholder
-                }
-                autoComplete={turn.step === "name" ? "given-name" : turn.step === "phone" ? "tel-national" : "one-time-code"}
-                inputMode={turn.step === "name" ? "text" : turn.step === "phone" ? "tel" : "numeric"}
+                placeholder={input.placeholder}
+                autoComplete={input.auto}
+                inputMode={input.mode}
                 className="text-lg md:text-lg"
               />
               <Button type="submit" size="lg" disabled={!draft.trim() || busy}>
-                {turn.step === "name" ? t.next : turn.step === "phone" ? t.sendCode : t.confirm}
+                {input.go}
               </Button>
             </div>
 
             {error && <p className="text-sm text-destructive">{error}</p>}
             {note && !error && <p className="text-sm text-muted-foreground">{note}</p>}
-            {turn.step === "code" && demo && !error && <p className="text-sm text-muted-foreground">{t.demoHint}</p>}
-
-            {turn.step === "phone" && google && !signed && (
-              <>
-                <div className="flex items-center gap-3 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
-                  <span className="h-px flex-1 bg-border" />
-                  {t.or}
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={() =>
-                    void authClient.signIn.social({ provider: "google", callbackURL: window.location.origin + "/" })
-                  }
-                >
-                  <RiGoogleFill data-icon="inline-start" />
-                  {t.google}
-                </Button>
-              </>
+            {turn.step === "code" && !error && (
+              <p className="text-sm text-muted-foreground">{demo ? t.demoHint : t.codeHint}</p>
             )}
 
             {turn.step === "code" && (
@@ -262,16 +311,16 @@ export function Onboarding({
                 <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void resend()}>
                   {t.resend}
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => go("phone", [signed ? t.askPhoneAfterGoogle(name) : t.askPhone(name)])}
-                >
-                  {t.changeNumber}
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => go("email", [t.askEmail])}>
+                  {t.changeEmail}
                 </Button>
               </div>
+            )}
+
+            {turn.step === "phone" && (
+              <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy} onClick={later}>
+                {t.later}
+              </Button>
             )}
           </form>
         )}
@@ -291,7 +340,7 @@ export function Onboarding({
           </button>
           <span className="size-11 shrink-0" aria-hidden="true" />
         </div>
-        <p className="text-xs text-muted-foreground">{presence === "speaking" ? en.voice.skip : " "}</p>
+        <p className="text-xs text-muted-foreground">{presence === "speaking" ? en.voice.skip : " "}</p>
       </footer>
     </main>
   )

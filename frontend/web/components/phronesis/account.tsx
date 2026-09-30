@@ -1,8 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
   RiCheckLine,
@@ -13,6 +11,7 @@ import {
 import { describeCar, en, formatPhone, ugx, whenInKampala, type Booking, type Car } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { preferences, usePreference } from "@/hooks/use-preference"
@@ -61,9 +60,9 @@ const card = "bg-card ring-1 ring-foreground/5 shadow-xs"
 /**
  * Account: who you are, how he looks and sounds, how you sign in. Only what is
  * real so far; plans, bookings and history arrive with the things behind them.
+ * It opens over Home, in a panel, so closing it puts you back mid-conversation.
  */
-export function Account() {
-  const router = useRouter()
+export function Account({ onClose }: { onClose: () => void }) {
   const session = authClient.useSession()
   const user = session.data?.user
   const { theme, setTheme } = useTheme()
@@ -79,11 +78,6 @@ export function Account() {
   )
   const [car, setCar] = useState<Car | null>(null)
   const [bookings, setBookings] = useState<Booking[]>([])
-
-  // Signed out (or never signed in): onboarding is where you start.
-  useEffect(() => {
-    if (!session.isPending && !user) router.replace("/")
-  }, [session.isPending, user, router])
 
   useEffect(() => {
     if (!user) return
@@ -102,11 +96,13 @@ export function Account() {
     )
   }, [user])
 
-  if (!user) return <main className="min-h-svh bg-background" />
+  if (!user) return null
 
   // Until you tell him your name, a phone account is named after its number.
   const name = user.name.startsWith("+") ? "" : user.name
   const phone = user.phoneNumber ? formatPhone(user.phoneNumber) : null
+  // Phone-only accounts carry a stand-in address; only a real one is shown.
+  const email = user.email.endsWith(".invalid") ? null : user.email
 
   const saveName = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -132,23 +128,16 @@ export function Account() {
   const signOut = async () => {
     setBusy(true)
     await authClient.signOut()
-    router.replace("/")
+    // A fresh start: the app opens again, at onboarding.
+    window.location.replace("/")
   }
 
   return (
-    <main className="min-h-svh bg-background">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pt-6 pb-8 md:pt-10">
+    <div className="h-full overflow-y-auto overscroll-contain">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pt-6 pb-8 md:px-6">
         <header className="flex items-center justify-between">
-          <h1 className="font-heading text-2xl font-semibold tracking-wide uppercase">
-            {t.title}
-          </h1>
-          <Button
-            variant="outline"
-            size="icon-lg"
-            aria-label={t.back}
-            render={<Link href="/" />}
-            nativeButton={false}
-          >
+          <SheetTitle className="text-2xl tracking-wide">{t.title}</SheetTitle>
+          <Button variant="outline" size="icon-lg" aria-label={t.back} onClick={onClose}>
             <RiCloseLine />
           </Button>
         </header>
@@ -188,10 +177,7 @@ export function Account() {
               {phone && (
                 <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   {phone}
-                  <RiCheckLine
-                    className="size-4 text-brand"
-                    aria-label={t.verified}
-                  />
+                  {user.phoneNumberVerified && <RiCheckLine className="size-4 text-brand" aria-label={t.verified} />}
                 </span>
               )}
             </div>
@@ -327,12 +313,22 @@ export function Account() {
 
         <Section title={t.signingIn}>
           <div className={card}>
-            <Row>
-              <span>{t.phone}</span>
-              <span className="text-xs font-semibold tracking-widest text-brand uppercase">
-                {t.verified}
-              </span>
-            </Row>
+            {email && (
+              <Row>
+                <span>{t.email}</span>
+                <span className="min-w-0 truncate text-sm text-muted-foreground">{email}</span>
+              </Row>
+            )}
+            {phone && (
+              <Row>
+                <span>{t.phone}</span>
+                {user.phoneNumberVerified ? (
+                  <span className="text-xs font-semibold tracking-widest text-brand uppercase">{t.verified}</span>
+                ) : (
+                  <span className="text-right text-xs text-muted-foreground">{t.phoneUnconfirmed}</span>
+                )}
+              </Row>
+            )}
             {(google.available || google.linked) && (
               <Row>
                 <span className="flex items-center gap-2.5">
@@ -367,6 +363,6 @@ export function Account() {
           {t.signOut}
         </Button>
       </div>
-    </main>
+    </div>
   )
 }
