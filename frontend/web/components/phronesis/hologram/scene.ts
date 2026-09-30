@@ -57,8 +57,8 @@ const meshFrag = /* glsl */ `
     float fres = pow(1.0 - abs(dot(normalize(vNormal), view)), 2.2);
     float scan = 0.5 + 0.5 * sin(vWorld.y * 70.0 - uTime * 3.0);
     float flicker = 0.93 + 0.07 * sin(uTime * 21.0 + vWorld.x * 2.0);
-    float a = (0.012 + fres * fres * 0.9 + scan * 0.25 * fres) * uOpacity * flicker * pulse();
-    gl_FragColor = vec4(uColor * (0.45 + fres) + band, a + band * uOpacity);
+    float a = (0.01 + fres * fres * 0.6 + scan * 0.18 * fres) * uOpacity * flicker * pulse();
+    gl_FragColor = vec4(uColor * (0.35 + fres * 0.8) + band, a + band * uOpacity);
   }`
 const lineFrag = /* glsl */ `
   ${common}
@@ -243,7 +243,7 @@ export class HologramScene {
     this.controls.maxPolarAngle = Math.PI * 0.49
     this.composer = new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.18)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.3, 0.3)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
 
@@ -294,7 +294,7 @@ export class HologramScene {
     rotation: THREE.Euler | null,
     color: THREE.Color,
     role: string,
-    { opacity = 0.7, edges = 0.45, spins = false, parent = this.car as THREE.Object3D } = {}
+    { opacity = 0.55, edges = 0.3, spins = false, parent = this.car as THREE.Object3D } = {}
   ): Part {
     const holder = new THREE.Group()
     holder.position.copy(position)
@@ -322,14 +322,14 @@ export class HologramScene {
       [-AXLE, -TRACK],
     ]) {
       const role = `wheel:${x},${z}`
-      this.part(new THREE.TorusGeometry(WHEEL_R - 0.08, 0.085, 14, 40), v(x, WHEEL_R, z), null, EMERALD, role, { opacity: 0.8, spins: true })
+      this.part(new THREE.TorusGeometry(WHEEL_R - 0.08, 0.085, 14, 40), v(x, WHEEL_R, z), null, EMERALD, role, { opacity: 0.6, edges: 0.35, spins: true })
       this.part(
         new THREE.CylinderGeometry(WHEEL_R - 0.12, WHEEL_R - 0.12, 0.04, 5, 1, true),
         v(x, WHEEL_R, z + (z > 0 ? 0.05 : -0.05)),
         upright,
         EMERALD,
         role,
-        { opacity: 0.4, edges: 0.6, spins: true }
+        { opacity: 0.3, edges: 0.4, spins: true }
       )
     }
     // The brake kit sits inside whichever wheel he opens.
@@ -392,12 +392,15 @@ export class HologramScene {
     }
   }
 
-  private fly(shot: Shot, ms: number) {
+  private fly(shot: Shot, ms: number, quiet = false) {
+    // On a tall phone screen the camera stands further back, so the part fits the width.
+    const pull = this.camera.aspect < 0.8 ? 1.75 : 1
+    const cam = shot.target.clone().add(shot.cam.clone().sub(shot.target).multiplyScalar(pull))
     for (const k of ["x", "y", "z"] as const) {
-      this.tween(this.camera.position as unknown as Record<string, number>, k, shot.cam[k], ms)
+      this.tween(this.camera.position as unknown as Record<string, number>, k, cam[k], ms)
       this.tween(this.controls.target as unknown as Record<string, number>, k, shot.target[k], ms)
     }
-    if (ms) this.sound.whoosh()
+    if (ms && !quiet) this.sound.whoosh()
   }
 
   // ---- the story ----
@@ -429,8 +432,8 @@ export class HologramScene {
     }
 
     // See-through when he points inside; solid glass when he shows the whole car.
-    this.fade((p) => p.role === "body", whole ? 0.7 : 0.16, whole ? 0.45 : 0.13, ms)
-    this.fade((p) => p.role.startsWith("wheel:"), 0.8, 0.5, ms)
+    this.fade((p) => p.role === "body", whole ? 0.55 : 0.14, whole ? 0.3 : 0.1, ms)
+    this.fade((p) => p.role.startsWith("wheel:"), 0.6, 0.35, ms)
     this.parts.forEach((p) => {
       p.mesh.material.uniforms.uCutOn.value = 0
       p.line.material.uniforms.uCutOn.value = 0
@@ -531,6 +534,28 @@ export class HologramScene {
       this.ring.visible = this.grid.visible = true
       this.overlay.gauge.classList.remove("on")
     }, this.reduced ? 0 : 1600)
+    // A moment later, back to where it began: the whole car, whole again, with nothing marked.
+    setTimeout(() => {
+      if (generation !== this.generation) return
+      this.home()
+    }, this.reduced ? 0 : 2400)
+  }
+
+  private home() {
+    const ms = 2000
+    this.setLabel(null)
+    this.parts.forEach((p) => {
+      p.mesh.material.uniforms.uCutOn.value = 0
+      p.line.material.uniforms.uCutOn.value = 0
+      p.mesh.material.uniforms.uPulse.value = 0
+      p.line.material.uniforms.uPulse.value = 0
+    })
+    this.fade((p) => p.role === "body", 0.55, 0.3, ms)
+    this.fade((p) => p.role.startsWith("wheel:"), 0.6, 0.35, ms)
+    this.fade((p) => ["brake", "disc", "pad", "engine", "piston", "glow"].includes(p.role), 0, 0, ms)
+    this.fly(WIDE, ms, true) // silently: he's finished
+    // So his next explanation starts from its first step again.
+    this.current = -1
   }
 
   setSoundEffects(on: boolean) {
@@ -546,10 +571,29 @@ export class HologramScene {
     this.bloom.enabled = on
   }
 
+  private size = { width: 1, height: 1 }
+  private offset = { dx: 0, dy: 0 }
+
   resize(width: number, height: number) {
+    this.size = { width, height: Math.max(1, height) }
     this.renderer.setSize(width, height, false)
     this.composer.setSize(width, height)
     this.camera.aspect = width / Math.max(1, height)
+    this.applyOffset()
+  }
+
+  /**
+   * Shift the picture without moving the camera, so the car sits in the space the overlays leave
+   * free: left of a docked card (dx), above the captions and sheet on a phone (dy).
+   */
+  setFrame(dx: number, dy: number) {
+    this.offset = { dx, dy }
+    this.applyOffset()
+  }
+
+  private applyOffset() {
+    const { width, height } = this.size
+    this.camera.setViewOffset(width, height, this.offset.dx, this.offset.dy, width, height)
     this.camera.updateProjectionMatrix()
   }
 
@@ -614,7 +658,7 @@ export class HologramScene {
     const x = (p.x * 0.5 + 0.5) * w
     const y = (-p.y * 0.5 + 0.5) * h
     const lx = Math.min(w - 100, Math.max(100, x + (x > w / 2 ? -110 : 110)))
-    const ly = Math.max(52, y - 90)
+    const ly = Math.max(140, y - 90)
     label.style.left = `${lx}px`
     label.style.top = `${ly}px`
     leader.setAttribute("x1", String(x))

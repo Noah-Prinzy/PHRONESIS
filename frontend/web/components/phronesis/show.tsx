@@ -182,7 +182,7 @@ export function Tray({
   disabled?: boolean
 }) {
   return (
-    <div className="ph-answer mx-auto flex w-full items-end gap-3 px-4 pb-4 md:max-w-3xl md:px-14">
+    <div className="ph-answer relative z-10 mx-auto flex w-full items-end gap-3 px-4 pb-4 md:max-w-3xl md:px-14">
       <ul className="flex flex-wrap items-end gap-3">
         {items.map((item) => (
           <li key={item.id} className="relative ring-1 ring-border">

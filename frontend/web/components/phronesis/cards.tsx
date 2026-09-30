@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import {
   RiCalendarLine,
   RiCheckLine,
@@ -11,7 +12,6 @@ import {
 import { describeCar, en, ugx, whenInKampala, type Card, type CarFacts, type Urgency } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { Hologram } from "./hologram/hologram"
 
 const t = en.cards
 
@@ -278,31 +278,63 @@ export function Cards({
   cards,
   onAsk,
   busy,
-  hologram,
+  floating,
+  raised = false,
 }: {
   cards: Card[]
   onAsk: (text: string) => void
   busy: boolean
-  /** Where his hologram is up to: the sentence he's on, whether he's still answering, whether he's speaking. */
-  hologram: { step: number; live: boolean; speaking: boolean }
+  /**
+   * Over his hologram the cards float: a glass panel docked on the right of wide screens, a sheet
+   * resting on the voice line of a phone that peeks with its headline and opens for the rest.
+   */
+  floating: boolean
+  /** The typing box is open under it (phones): the sheet sits above it. */
+  raised?: boolean
 }) {
-  const shown = cards.filter((c) => c.type !== "car")
+  const [open, setOpen] = useState(false)
+  // The hologram fills the room behind Home; the car card shows under the header instead.
+  const shown = cards.filter((c) => c.type !== "car" && c.type !== "hologram")
   if (!shown.length) return null
-  // With the hologram on screen, the finding card doesn't need its little drawing of the car.
-  const holo = shown.some((c) => c.type === "hologram")
+  const list = shown.map((card, i) =>
+    card.type === "finding" ? (
+      <Finding key={i} card={card} sketch={!floating} />
+    ) : card.type === "garage" ? (
+      <Garage key={i} card={card} onAsk={onAsk} busy={busy} />
+    ) : card.type === "booking" ? (
+      <Booked key={i} card={card} />
+    ) : null
+  )
+  if (!floating) return <div className="flex w-full flex-col gap-3 self-stretch xl:text-left">{list}</div>
   return (
-    <div className="flex w-full flex-col gap-3 self-stretch xl:text-left">
-      {shown.map((card, i) =>
-        card.type === "hologram" ? (
-          <Hologram key={i} card={card} {...hologram} />
-        ) : card.type === "finding" ? (
-          <Finding key={i} card={card} sketch={!holo} />
-        ) : card.type === "garage" ? (
-          <Garage key={i} card={card} onAsk={onAsk} busy={busy} />
-        ) : card.type === "booking" ? (
-          <Booked key={i} card={card} />
-        ) : null
+    <div
+      data-open={open}
+      className={cn(
+        "ph-answer pointer-events-auto fixed inset-x-2 z-20 flex flex-col gap-2 text-left",
+        raised ? "bottom-[calc(10rem+env(safe-area-inset-bottom))]" : "bottom-[calc(6.25rem+env(safe-area-inset-bottom))]",
+        "min-[900px]:inset-x-auto min-[900px]:top-1/2 min-[900px]:right-6 min-[900px]:bottom-auto min-[900px]:w-[340px] min-[900px]:-translate-y-1/2",
+        // glass over the car
+        "[&_section]:bg-black/55 [&_section]:ring-white/10 [&_section]:backdrop-blur-md"
       )}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex flex-col items-center gap-1.5 self-center px-4 pt-1 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase before:h-1 before:w-10 before:bg-white/30 min-[900px]:hidden"
+      >
+        {open ? t.hideDetails : t.details}
+      </button>
+      <div
+        className={cn(
+          // Phone: newest first, and only its headline until you open it. Wide screens: all of it.
+          "flex flex-col-reverse gap-3 overflow-hidden transition-[max-height] duration-500",
+          open ? "max-h-[58svh] overflow-y-auto" : "max-h-28",
+          "min-[900px]:max-h-[72svh] min-[900px]:flex-col min-[900px]:overflow-y-auto"
+        )}
+      >
+        {list}
+      </div>
     </div>
   )
 }

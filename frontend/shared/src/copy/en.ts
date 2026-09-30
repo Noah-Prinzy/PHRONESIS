@@ -108,6 +108,9 @@ export const en = {
   cards: {
     hologram: 'Your car, as he shows it',
     hologramHint: 'Your car as a hologram. Drag to turn it.',
+    closeHologram: 'Back to talking',
+    details: 'Details',
+    hideDetails: 'Hide details',
     yourCar: 'Your car',
     finding: 'Finding',
     howSure: 'How sure',

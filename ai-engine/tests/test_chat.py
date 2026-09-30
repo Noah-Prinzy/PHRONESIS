@@ -164,3 +164,9 @@ def test_hologram_steps_are_cleaned_for_the_app() -> None:
         and steps[1]["speed_kmh"] is None
     )
     assert len(steps) == 2
+
+
+def test_drops_markdown_he_cannot_say(monkeypatch: pytest.MonkeyPatch) -> None:
+    got = events(monkeypatch, {"main": ["Would you like a **garage**?", "****"]})
+    said = "".join(e["delta"] for e in got if isinstance(e, dict) and "delta" in e)
+    assert said == "Would you like a garage?"

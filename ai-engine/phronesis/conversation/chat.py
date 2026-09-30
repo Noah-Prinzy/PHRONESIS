@@ -51,7 +51,7 @@ class Unbracketed:
     """Drops anything in square or curly brackets from his words as they stream. Notes on
     what he showed or booked live in square brackets in the conversation, and models
     sometimes copy them, or leak a scrap of a tool call ("}"), into what they say. Nothing
-    he says aloud ever needs brackets."""
+    he says aloud ever needs brackets, nor markdown's asterisks and hashes."""
 
     def __init__(self) -> None:
         self.depth = 0
@@ -59,6 +59,8 @@ class Unbracketed:
     def __call__(self, fragment: str) -> str:
         out = []
         for ch in fragment:
+            if ch in "*#`":
+                continue
             if ch in "[{":
                 self.depth += 1
             elif ch in "]}":

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { RiCameraLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
+import { RiCameraLine, RiCloseLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
 import { en, takeSentences, withObservations, type Card, type CarFacts, type Shown, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,11 +12,13 @@ import { usePartOfDay } from "@/hooks/use-part-of-day"
 import { PATIENCE_MS, useSpeechRecognition, type Heard, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { clock, MediaProblem, prepare } from "@/lib/media"
 import { Wordmark } from "./brand"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { Camera, type CameraMode } from "./camera"
 import { CarLine, Cards } from "./cards"
+import { Hologram } from "./hologram/hologram"
 import { Pinned, ShowSheet, Tray, type Pending } from "./show"
 import { VoiceLine, type Presence } from "./voice-line"
 
@@ -137,11 +139,18 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
     setHistory([])
     setRestored(0)
     setCards([])
+    setHolo(null)
     setSpoken([])
     setError(null)
   }
 
   const wide = useMediaQuery("(min-width: 768px)")
+  // From here up, a card docks beside the car; below, it rests on the voice line as a sheet.
+  const roomy = useMediaQuery("(min-width: 900px)")
+  // His hologram stays up across replies (later cards float over it) until you close it, start over,
+  // or he shows something new. `from` is how many sentences he'd said when it arrived; `done` once
+  // that reply is over, so it rests on its last step.
+  const [holo, setHolo] = useState<{ card: Extract<Card, { type: "hologram" }>; from: number; done: boolean } | null>(null)
   const stage = useRef<HTMLElement>(null)
   const day = usePartOfDay()
   const greeting = name ? en.greeting.named[day](name) : en.greeting[day]
@@ -151,7 +160,6 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
   // the hologram moves on a step with each new sentence.
   const saidRef = useRef(0)
   const [said, setSaid] = useState(0)
-  const [holoFrom, setHoloFrom] = useState(0)
   useEffect(() => {
     saidRef.current = said
   })
@@ -185,8 +193,8 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       setHistory(turns)
       setSpoken([])
       setCards([])
+      setHolo((h) => (h ? { ...h, done: true } : h))
       setSaid(0)
-      setHoloFrom(0)
       setRest(false)
       setError(null)
       setStreaming(true)
@@ -219,7 +227,8 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           if (event.kind === "card") {
             shownNow.push(event.card)
             setCards([...shownNow])
-            if (event.card.type === "hologram") setHoloFrom(saidRef.current)
+            const card = event.card
+            if (card.type === "hologram") setHolo({ card, from: saidRef.current, done: false })
             if (event.card.type === "car") setCar(event.card.car)
             continue
           }
@@ -350,6 +359,12 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
 
   const lastUser = [...history].reverse().find((t) => t.role === "user")
 
+  // On the car: his hologram fills the room and everything else floats over it.
+  const onCar = holo !== null
+  const floatingCard = cards.some((c) => c.type === "finding" || c.type === "garage" || c.type === "booking")
+  // The car sits in the space left free: left of a docked card, above his captions (and a sheet on phones).
+  const frame = { dx: roomy && floatingCard ? 190 : 0, dy: roomy ? 110 : floatingCard ? 170 : 120 }
+
   // Keep his latest words in view as they arrive.
   useEffect(() => {
     const el = stage.current
@@ -373,10 +388,28 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             : en.voice.notSupported
 
   return (
-    <main ref={room} className="ph-room relative flex h-svh flex-col">
-      <header className="flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
+    <main
+      ref={room}
+      // While he shows your car, Home takes on the dark look whatever the theme: it's light in a dark room.
+      className={cn("ph-room relative flex h-svh flex-col overflow-hidden text-foreground", onCar && "dark")}
+    >
+      {holo && (
+        <Hologram
+          card={holo.card}
+          step={holo.done ? holo.card.steps.length - 1 : Math.max(0, said - holo.from - 1)}
+          live={!holo.done && (streaming || voice.speaking)}
+          speaking={voice.speaking}
+          frame={frame}
+        />
+      )}
+      <header className="relative z-10 flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
         <Wordmark className="h-5 w-auto text-foreground md:h-6" />
         <div className="flex items-center gap-2">
+          {onCar && (
+            <Button variant="outline" size="icon-lg" aria-label={en.cards.closeHologram} onClick={() => setHolo(null)}>
+              <RiCloseLine />
+            </Button>
+          )}
           <Button
             variant="outline"
             size="icon-lg"
@@ -426,7 +459,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       </header>
 
       {car && (
-        <div className="px-4 pt-3 md:px-10">
+        <div className="relative z-10 px-4 pt-3 md:px-10">
           <CarLine car={car} />
         </div>
       )}
@@ -437,7 +470,12 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         aria-live="polite"
         // Anchored to the bottom (centred from tablets up), and scrolling within the screen when his
         // cards and words need more room, so the voice line always stays where your thumb is.
-        className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-6 pt-10 pb-8 md:max-w-3xl md:px-14 xl:max-w-[860px] xl:items-center xl:text-center [&>:first-child]:mt-auto md:[&>:last-child]:mb-auto"
+        className={cn(
+          "relative z-10 mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-6 pt-10 pb-8 md:max-w-3xl md:px-14 xl:max-w-[860px] xl:items-center xl:text-center [&>:first-child]:mt-auto md:[&>:last-child]:mb-auto",
+          // Over the car: nothing scrolls, his words sit low, and drags reach the car.
+          onCar &&
+            "pointer-events-none max-w-none overflow-hidden md:max-w-none md:[&>:last-child]:mb-0 xl:max-w-none [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-3xl md:[&>:first-child]:mt-auto"
+        )}
       >
         {!ready ? null : hearing.listening ? (
           <p className="font-heading text-[1.625rem] leading-snug font-medium md:text-4xl xl:text-[2.5rem]">
@@ -460,13 +498,8 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
           </>
         ) : (
           <>
-            <Cards
-              cards={cards}
-              onAsk={(text) => void send(text)}
-              busy={streaming}
-              hologram={{ step: Math.max(0, said - holoFrom - 1), live: streaming || voice.speaking, speaking: voice.speaking }}
-            />
-            {lastUser?.shown && <Pinned shown={lastUser.shown} />}
+            {!onCar && <Cards cards={cards} onAsk={(text) => void send(text)} busy={streaming} floating={false} />}
+            {lastUser?.shown && !onCar && <Pinned shown={lastUser.shown} />}
             {lastUser && (
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
                 <span className="mr-2 text-[0.625rem] font-semibold tracking-widest uppercase">{en.transcript.you}</span>
@@ -476,15 +509,23 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
             <Captions
               spoken={spoken}
               rest={rest}
-              className="text-[1.375rem] leading-snug font-medium md:text-3xl md:leading-snug xl:text-[2.375rem] xl:leading-tight"
+              className={
+                onCar
+                  ? // Over the car: subtitles, not a headline, so the car stays in view.
+                    "text-lg leading-snug font-medium md:text-2xl md:leading-snug xl:text-center"
+                  : "text-[1.375rem] leading-snug font-medium md:text-3xl md:leading-snug xl:text-[2.375rem] xl:leading-tight"
+              }
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
           </>
         )}
       </section>
 
+      {/* Over the car, his cards float on their own: docked right, or a sheet on the voice line. */}
+      {onCar && <Cards cards={cards} onAsk={(text) => void send(text)} busy={streaming} floating raised={typing} />}
+
       {ready && !started && !hearing.listening && pending.length === 0 && (
-        <div className="mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
+        <div className="relative z-10 mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
           <Button variant="outline" size="lg" className="justify-start" onClick={() => void send(en.suggestions.problem)}>
             {en.suggestions.problem}
           </Button>
@@ -504,7 +545,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
       )}
 
       {typing && (
-        <form onSubmit={submitDraft} className="mx-auto flex w-full items-center gap-3 px-4 pb-4 md:max-w-2xl">
+        <form onSubmit={submitDraft} className="relative z-10 mx-auto flex w-full items-center gap-3 px-4 pb-4 md:max-w-2xl">
           <Input
             autoFocus
             value={draft}
@@ -519,7 +560,7 @@ export function Home({ ready = true, name }: { ready?: boolean; name?: string })
         </form>
       )}
 
-      <footer className="flex flex-col items-center gap-2 px-4 pb-6 md:pb-8">
+      <footer className="relative z-10 flex flex-col items-center gap-2 px-4 pb-6 md:pb-8">
         <div className="flex w-full items-center justify-center gap-3">
           <Button
             variant="outline"

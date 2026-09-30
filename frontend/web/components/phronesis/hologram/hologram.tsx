@@ -1,28 +1,31 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { describeCar, en, type Card } from "@phronesis/shared"
+import { en, type Card } from "@phronesis/shared"
 import { preferences, usePreference } from "@/hooks/use-preference"
 import type { HologramScene } from "./scene"
 
 type HologramCard = Extract<Card, { type: "hologram" }>
 
 /**
- * His hologram of your car, stepping along with what he says: `step` is the
- * sentence he's on. `live` is true while he's still answering; when it goes
- * false the car comes to rest and every sound fades out. The 3D code loads
- * only when a hologram first appears, so Home stays light.
+ * His hologram of your car, filling the room behind everything else on Home.
+ * `step` is the sentence he's on; `live` is true while he's still answering
+ * (when it goes false the car comes to rest and every sound fades); `frame`
+ * shifts the picture so the car sits in the space the floating card and
+ * captions leave free. The 3D code loads only when a hologram first appears.
  */
 export function Hologram({
   card,
   step,
   live,
   speaking,
+  frame,
 }: {
   card: HologramCard
   step: number
   live: boolean
   speaking: boolean
+  frame: { dx: number; dy: number }
 }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -36,14 +39,14 @@ export function Hologram({
   const [failed, setFailed] = useState(false)
   const [sfx] = usePreference(preferences.sfx)
 
-  // Build the scene once, and take it apart when the card goes.
+  // Build the scene once, and take it apart when he's done showing.
   useEffect(() => {
     let made: HologramScene | null = null
     let cancelled = false
     const observer = new ResizeObserver(([entry]) => made?.resize(entry.contentRect.width, entry.contentRect.height))
     import("./scene")
       .then(({ HologramScene }) => {
-        if (cancelled || !canvas.current) return
+        if (cancelled || !canvas.current || !box.current) return
         made = new HologramScene(canvas.current, {
           label: label.current!,
           leader: leader.current!,
@@ -52,9 +55,9 @@ export function Hologram({
           gaugeNumber: gaugeNumber.current!,
           gaugeArc: gaugeArc.current!,
         })
-        const r = box.current!.getBoundingClientRect()
+        const r = box.current.getBoundingClientRect()
         made.resize(r.width, r.height)
-        observer.observe(box.current!)
+        observer.observe(box.current)
         setScene(made)
       })
       .catch(() => setFailed(true))
@@ -72,6 +75,10 @@ export function Hologram({
   useEffect(() => {
     scene?.goTo(step)
   }, [scene, card, step])
+
+  useEffect(() => {
+    scene?.setFrame(frame.dx, frame.dy)
+  }, [scene, frame.dx, frame.dy])
 
   useEffect(() => {
     scene?.setSoundEffects(sfx === "on")
@@ -95,13 +102,16 @@ export function Hologram({
 
   if (failed) return null
   return (
-    <section
-      aria-label={en.cards.hologram}
-      // Always dark, in either theme: the hologram is light in a dark room.
-      className="ph-answer relative h-[34svh] min-h-56 w-full touch-none overflow-hidden bg-[#030807] bg-[radial-gradient(90%_70%_at_50%_85%,rgb(47_211_154/0.12),transparent_70%)] text-white ring-1 ring-foreground/10 md:h-[40svh]"
+    <div
       ref={box}
+      aria-label={en.cards.hologram}
+      role="img"
+      // The room itself: always dark, in either theme, because the hologram is light in a dark room.
+      className="ph-hologram fixed inset-0 z-0 touch-none bg-[#030807] bg-[radial-gradient(90%_60%_at_50%_80%,rgb(47_211_154/0.12),transparent_70%)] text-white"
     >
       <canvas ref={canvas} className="block size-full" aria-label={en.cards.hologramHint} />
+      {/* A soft darkening from the bottom of the screen, so his words read over the car; no edge anywhere. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-[#030807] via-[#030807]/60 to-transparent" />
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
         <line ref={leader} strokeWidth="1" style={{ opacity: 0, transition: "opacity .4s" }} />
         <circle ref={dot} r="3" style={{ opacity: 0, transition: "opacity .4s" }} />
@@ -111,7 +121,11 @@ export function Hologram({
         data-on="false"
         className="pointer-events-none absolute -translate-x-1/2 -translate-y-full border border-current bg-black/80 px-2.5 py-1.5 font-heading text-[0.6875rem] font-semibold tracking-widest whitespace-nowrap uppercase opacity-0 transition-opacity duration-400 data-[on=true]:opacity-100 [&_small]:mt-0.5 [&_small]:block [&_small]:font-sans [&_small]:text-xs [&_small]:font-medium [&_small]:tracking-normal [&_small]:text-white [&_small]:normal-case"
       />
-      <div ref={gauge} className="pointer-events-none absolute top-3 left-3 w-28 opacity-0 transition-opacity duration-500 [&.on]:opacity-100" aria-hidden="true">
+      <div
+        ref={gauge}
+        className="pointer-events-none absolute top-28 left-4 w-28 opacity-0 transition-opacity duration-500 md:left-10 [&.on]:opacity-100"
+        aria-hidden="true"
+      >
         <svg viewBox="0 0 150 96" className="block h-auto w-full overflow-visible">
           <path d="M12 86 A63 63 0 0 1 138 86" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="6" />
           <path ref={gaugeArc} d="M12 86 A63 63 0 0 1 138 86" fill="none" stroke="#2fd39a" strokeWidth="6" pathLength={100} strokeDasharray="0 100" />
@@ -123,11 +137,6 @@ export function Hologram({
           </text>
         </svg>
       </div>
-      {card.car && (
-        <span className="pointer-events-none absolute top-3 right-3 border border-white/15 px-2 py-1 font-heading text-[0.625rem] font-semibold tracking-widest text-white/60 uppercase">
-          {describeCar(card.car)}
-        </span>
-      )}
-    </section>
+    </div>
   )
 }
