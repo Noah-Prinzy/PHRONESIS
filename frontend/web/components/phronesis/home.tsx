@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
-import { RiCameraLine, RiCloseLine, RiFileListLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
+import { RiCameraLine, RiCloseLine, RiKeyboardLine, RiSendPlaneLine } from "@remixicon/react"
 import { en, takeSentences, withObservations, type Card, type CarFacts, type Shown, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { usePartOfDay, type PartOfDay } from "@/hooks/use-part-of-day"
 import { PATIENCE_MS, useSpeechRecognition, type Heard, type Patience } from "@/hooks/use-speech-recognition"
 import { useVoice } from "@/hooks/use-voice"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { clock, MediaProblem, prepare } from "@/lib/media"
+import { MediaProblem, prepare } from "@/lib/media"
 import { Account } from "./account"
 import { Wordmark } from "./brand"
+import { Conversations } from "./conversations"
 import { Captions, Sentence, type Spoken } from "./captions"
 import { Camera, type CameraMode } from "./camera"
 import { CarLine, Cards } from "./cards"
@@ -161,6 +162,14 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
     setHolo(null)
     setSpoken([])
     setError(null)
+  }
+
+  // An earlier conversation, carried on: it comes back into the room and he remembers it all.
+  const carryOn = (id: string, turns: Turn[]) => {
+    startOver()
+    conversationId.current = id
+    setHistory(turns)
+    setRestored(turns.length)
   }
 
   const wide = useMediaQuery("(min-width: 768px)")
@@ -509,41 +518,13 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
               <Account onClose={closeAccount} />
             </SheetContent>
           </Sheet>
-          <Sheet>
-            <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
-              <RiFileListLine />
-            </SheetTrigger>
-            <SheetContent side={wide ? "right" : "bottom"} className={wide ? "" : "max-h-[80svh]"}>
-              <SheetHeader>
-                <SheetTitle>{en.transcript.title}</SheetTitle>
-              </SheetHeader>
-              <ol className="flex flex-col gap-4 overflow-y-auto px-6 pb-8">
-                {history.length === 0 && <li className="text-muted-foreground">{en.transcript.empty}</li>}
-                {history.map((t, i) => (
-                  <li key={i} className="flex flex-col gap-1">
-                    <span className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
-                      {t.role === "user" ? en.transcript.you : en.transcript.him}
-                    </span>
-                    <p className="text-base leading-relaxed">{t.said ?? t.content}</p>
-                    {t.shown && (
-                      <p className="text-xs text-muted-foreground">
-                        {t.shown
-                          .map((m) => (m.seconds ? `${en.show.kinds[m.kind]} ${clock(m.seconds)}` : en.show.kinds[m.kind]))
-                          .join(" · ")}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-              {history.length > 0 && (
-                <div className="border-t px-6 py-4">
-                  <Button variant="outline" size="lg" className="w-full" onClick={startOver}>
-                    {en.transcript.startOver}
-                  </Button>
-                </div>
-              )}
-            </SheetContent>
-          </Sheet>
+          <Conversations
+            wide={wide}
+            history={history}
+            currentId={() => conversationId.current}
+            onStartOver={startOver}
+            onCarryOn={carryOn}
+          />
         </div>
       </header>
 

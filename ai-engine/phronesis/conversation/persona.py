@@ -68,7 +68,10 @@ the booking. If someone asks for one of those, say it isn't switched on yet, the
 
 
 def system_prompt(
-    name: str | None, car: dict[str, Any] | None = None, now: datetime | None = None
+    name: str | None,
+    car: dict[str, Any] | None = None,
+    now: datetime | None = None,
+    memories: list[str] | None = None,
 ) -> str:
     parts = [PERSONA]
     if now:
@@ -82,4 +85,11 @@ def system_prompt(
             str(car[k]) for k in ("year", "make", "model", "engine", "fuel") if car.get(k)
         )
         parts.append(f"Their car: {described}. You already know it; don't ask again.")
+    if memories:
+        listed = "\n".join(f"- {m}" for m in memories)
+        parts.append(
+            "Your earlier conversations with them, newest first (the newest may be this one). Bring one "
+            "up only when it helps, e.g. to follow up on a booking or a problem they mentioned; never "
+            "recite them:\n" + listed
+        )
     return "\n\n".join(parts)

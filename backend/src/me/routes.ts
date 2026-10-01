@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { signedIn, type SignedIn } from '../auth/signed-in.js'
 import { sql } from '../db.js'
+import { env } from '../env.js'
 
 /**
  * Your own things: the car he looks after, the bookings he made, and your
@@ -65,14 +66,19 @@ me.put('/conversation', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
   if (!body || !Array.isArray(body.turns)) return c.json({ error: 'Expected { id?, turns: [] }' }, 400)
   const userId = c.get('user').id
   const turns = sql!.json(body.turns as never)
+  let id: string | null = null
   if (body.id) {
     const [updated] = await sql!`
       update conversation set turns = ${turns}, updated_at = now()
       where id = ${body.id} and user_id = ${userId} returning id`
-    if (updated) return c.json({ id: updated.id })
+    id = updated?.id ?? null
   }
-  const [created] = await sql!`insert into conversation (user_id, turns) values (${userId}, ${turns}) returning id`
-  return c.json({ id: created.id })
+  if (!id) {
+    const [created] = await sql!`insert into conversation (user_id, turns) values (${userId}, ${turns}) returning id`
+    id = created.id as string
+  }
+  void summarize(id, body.turns)
+  return c.json({ id })
 })
 
 // Your number, as you gave it. Sign-in won't let you change it directly (a number can
@@ -133,4 +139,50 @@ me.get('/shape', async (c) => {
       credit: { author: shape.photo_author, license: shape.photo_license, page: shape.photo_page },
     },
   })
+})
+
+// After a conversation is saved, the engine writes its title and the line he remembers it by:
+// once it has an exchange in it, and again every few turns as it grows. In the background:
+// saving never waits for it, and a failure only means it's tried again next time.
+const SUMMARIZE_EVERY = 4
+
+async function summarize(id: string, turns: unknown[]) {
+  if (turns.length < 2) return
+  try {
+    const [row] = await sql!`select title, summarized_turns from conversation where id = ${id}`
+    if (row?.title && turns.length - Number(row.summarized_turns) < SUMMARIZE_EVERY) return
+    const res = await fetch(`${env.aiEngineUrl}/summarize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ turns: turns.slice(-80) }),
+      signal: AbortSignal.timeout(60_000),
+    })
+    const { title, summary } = (await res.json()) as { title: string | null; summary: string | null }
+    if (!title) return
+    await sql!`
+      update conversation set title = ${title}, summary = ${summary}, summarized_turns = ${turns.length}
+      where id = ${id}`
+  } catch (error) {
+    console.error('Summarizing a conversation failed:', error)
+  }
+}
+
+// Your past conversations, newest first: what each was about, for the Conversations panel.
+me.get('/conversations', async (c) => {
+  const conversations = await sql!`
+    select id, title, summary, updated_at, jsonb_array_length(turns) as turns
+    from conversation
+    where user_id = ${c.get('user').id} and jsonb_array_length(turns) > 0
+    order by updated_at desc limit 50`
+  return c.json({ conversations })
+})
+
+// One of them in full, to read again or carry on.
+me.get('/conversations/:id', async (c) => {
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))) return c.json({ error: 'No such conversation' }, 404)
+  const [conversation] = await sql!`
+    select id, title, summary, updated_at, turns from conversation
+    where id = ${c.req.param('id')} and user_id = ${c.get('user').id}`
+  if (!conversation) return c.json({ error: 'No such conversation' }, 404)
+  return c.json({ conversation })
 })

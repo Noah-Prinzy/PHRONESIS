@@ -107,7 +107,7 @@ export const en = {
     interrupt: 'Interrupt Phronesis',
     type: 'Type instead',
     send: 'Send',
-    transcript: 'Transcript',
+    transcript: 'Conversations',
     messagePlaceholder: 'Tell him what’s going on',
   },
   errors: {
@@ -244,11 +244,20 @@ export const en = {
     },
   },
   transcript: {
-    title: 'Transcript',
+    title: 'Conversations',
+    now: 'Now',
+    earlier: 'Earlier',
     you: 'You',
     him: 'Phronesis',
     empty: 'Nothing said yet.',
+    noEarlier: 'Your past conversations will appear here.',
+    untitled: 'A conversation',
+    carryOn: 'Carry on this conversation',
+    back: 'Back to conversations',
+    close: 'Close',
     startOver: 'Start a new conversation',
+    today: 'Today',
+    yesterday: 'Yesterday',
   },
 } as const
 

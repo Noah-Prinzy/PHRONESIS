@@ -50,6 +50,16 @@ export interface CarShape {
   credit: { author: string | null; license: string | null; page: string }
 }
 
+/** A past conversation as the Conversations panel lists it. */
+export interface ConversationSummary {
+  id: string
+  /** Written by the engine once it has an exchange in it; null until then. */
+  title: string | null
+  summary: string | null
+  updated_at: string
+  turns: number
+}
+
 export interface Booking {
   id: string
   garage: string
@@ -168,6 +178,14 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
       bookings: () => json<{ bookings: Booking[] }>('/me/bookings').then((r) => r.bookings),
       conversation: () =>
         json<{ conversation: { id: string; turns: Turn[] } | null }>('/me/conversation').then((r) => r.conversation),
+      /** Your conversations, newest first. */
+      conversations: () =>
+        json<{ conversations: ConversationSummary[] }>('/me/conversations').then((r) => r.conversations),
+      /** One conversation in full, to read again or carry on. */
+      conversationById: (id: string) =>
+        json<{ conversation: ConversationSummary & { turns: Turn[] } }>(`/me/conversations/${encodeURIComponent(id)}`).then(
+          (r) => r.conversation
+        ),
       saveConversation: (id: string | null, turns: Turn[]) =>
         json<{ id: string }>('/me/conversation', {
           method: 'PUT',

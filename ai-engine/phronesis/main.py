@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from phronesis.conversation.chat import reply
 from phronesis.conversation.model import ModelError
+from phronesis.conversation.summary import summarize
 from phronesis.senses.observe import MIME_TYPES as SHOWABLE
 from phronesis.senses.observe import ObserveError, observe
 from phronesis.settings import settings
@@ -71,6 +72,16 @@ class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
     # Which of his voices (phronesis/voice/voices.py); the default if unset or unknown.
     voice: str | None = Field(default=None, max_length=40)
+
+
+class SummaryRequest(BaseModel):
+    turns: list[dict[str, Any]] = Field(min_length=1, max_length=400)
+
+
+@app.post("/summarize")
+async def summarize_conversation(req: SummaryRequest) -> dict[str, str | None]:
+    """A title and a one-line summary of a conversation (the backend asks, after saving it)."""
+    return await summarize(req.turns) or {"title": None, "summary": None}
 
 
 @app.post("/speak")
