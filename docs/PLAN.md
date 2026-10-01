@@ -111,8 +111,11 @@ PHRONESIS/
 - **Patience:** he decides when you have finished, not the browser. He waits through pauses: 1 second of silence by default (Quick 0.6 s, Patient 2 s), 2.5 seconds when you stop mid-thought ("when…", "and", "um"). The light draws down as he gets ready; tapping the line sends at once; talking again before his first word takes the floor back.
 - **Speaking:** Microsoft's "Andrew" neural voice via `msedge-tts` — free and natural, but an unofficial route to Microsoft's service, so the engine keeps the voice behind one setting.
 
+## Deployed
+
+Web on Vercel, backend and engine on Render (free tier, sleeps when idle), Postgres on Neon. See the README.
+
 ## Open decisions
 
 - Payment provider for collection and payout (Flutterwave, Pesapal, or MTN MoMo and Airtel Money directly).
 - Sign-in codes: from Phronesis' official number, **+256 784 695 549** — WhatsApp first (Business Cloud API, authentication template), SMS as the backup (e.g. Africa's Talking). Until then codes print in the backend log.
-- Where it is deployed.

@@ -46,14 +46,18 @@ pnpm dev:web        # http://localhost:3001
 pnpm dev:mobile     # Expo; open in Expo Go or an emulator
 ```
 
-The web and mobile home screens are placeholders for now: each shows whether the backend, database and AI engine are reachable.
+The web app is the working product (intro, onboarding, Home, Account). The mobile app is still a placeholder that shows whether the backend, database and AI engine are reachable.
 
-**Local sign-in codes** — phone OTPs aren't sent anywhere in dev; read them straight from the database:
+**Local sign-in codes** — phone codes aren't sent anywhere in dev; read them straight from the database (email codes go through Brevo, or the backend log without a key):
 
 ```bash
 pnpm auth:code                    # last 5 codes, newest first
 pnpm auth:code +256745767270     # just one number
 ```
+
+## Deployed
+
+Web on Vercel (https://phronesis-web.vercel.app), backend and engine on Render, database on Neon. Pushes to `main` deploy automatically; every new migration must also be applied to Neon by hand (`npx dbmate --env-file ../.env.neon ...` from `backend/`).
 
 ## Checks
 
