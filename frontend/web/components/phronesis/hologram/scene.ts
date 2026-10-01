@@ -4,6 +4,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import type { HoloFocus, HoloStep } from "@phronesis/shared"
 import { HologramSound } from "./sfx"
 
@@ -12,8 +13,9 @@ import { HologramSound } from "./sfx"
  * soft bloom, in his emerald. He walks through it one step per sentence:
  * where to look, what to label, what should move.
  *
- * The car is a stand-in saloon for now; each real model will be generated
- * once from a photo and drawn the same way. Inside it sit the system kits he
+ * The car is their car's own shape when one has been made (from a photo of its
+ * generation, see scripts/car-shapes), drawn the same way; until then a
+ * stand-in saloon. Close-ups and kits are placed from the car's measurements. Inside it sit the system kits he
  * can open up: the front brake (disc, caliper, pads) and the engine (four
  * pistons). Everything else is shown by lighting up where it is.
  */
@@ -39,12 +41,12 @@ const lineVert = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`
 const common = /* glsl */ `
-  uniform float uTime; uniform float uReveal; uniform vec4 uCut; uniform float uCutOn;
+  uniform float uTime; uniform float uReveal; uniform vec4 uCut; uniform vec4 uCutBall; uniform float uCutOn;
   uniform vec3 uColor; uniform float uOpacity; uniform float uPulse;
   varying vec3 vWorld;
   float cutAndReveal() {
     if (vWorld.y > uReveal) discard;
-    if (uCutOn > 0.5 && dot(vWorld, uCut.xyz) > uCut.w) discard;
+    if (uCutOn > 0.5 && dot(vWorld, uCut.xyz) > uCut.w && length(vWorld.xy - uCutBall.xy) < uCutBall.w) discard;
     return smoothstep(0.08, 0.0, abs(vWorld.y - uReveal)) * step(uReveal, 2.5);
   }
   float pulse() { return 1.0 + uPulse * (0.55 + 0.45 * sin(uTime * 6.0)); }`
@@ -131,35 +133,63 @@ interface Shot {
   /** which wheel to cut open, if any */
   wheel?: [number, number]
 }
-const WIDE: Shot = { cam: v(6.2, 2.6, 6.4), target: v(0, 0.6, 0), anchor: v(0, 1.5, 0) }
-const SHOTS: Record<HoloFocus, Shot> = {
-  whole: WIDE,
-  engine: { cam: v(3.4, 1.9, 2.4), target: v(1.55, 0.66, 0), anchor: v(1.62, 0.92, 0), kit: "engine" },
-  cooling: { cam: v(4.2, 1.4, 1.8), target: v(2.0, 0.55, 0), anchor: v(2.15, 0.56, 0) },
-  gearbox: { cam: v(2.6, 1.2, 3.0), target: v(1.0, 0.45, 0), anchor: v(1.0, 0.45, 0) },
-  front_brakes: {
-    cam: v(AXLE + 0.55, WHEEL_R + 0.35, TRACK + 1.35),
-    target: v(AXLE - 0.05, WHEEL_R + 0.1, TRACK - 0.1),
-    anchor: v(AXLE - 0.1, WHEEL_R + 0.13, TRACK - 0.07),
-    kit: "brake",
-    wheel: [AXLE, TRACK],
-  },
-  rear_brakes: {
-    cam: v(-AXLE - 0.55, WHEEL_R + 0.35, TRACK + 1.35),
-    target: v(-AXLE + 0.05, WHEEL_R + 0.1, TRACK - 0.1),
-    anchor: v(-AXLE - 0.1, WHEEL_R + 0.13, TRACK - 0.07),
-    kit: "brake",
-    wheel: [-AXLE, TRACK],
-  },
-  front_suspension: { cam: v(3.0, 1.1, 2.8), target: v(AXLE, 0.55, TRACK - 0.15), anchor: v(AXLE, 0.62, TRACK - 0.15) },
-  rear_suspension: { cam: v(-3.0, 1.1, 2.8), target: v(-AXLE, 0.55, TRACK - 0.15), anchor: v(-AXLE, 0.62, TRACK - 0.15) },
-  steering: { cam: v(3.0, 1.4, 2.6), target: v(1.1, 0.5, 0), anchor: v(1.1, 0.5, 0) },
-  exhaust: { cam: v(-4.2, 0.9, 2.6), target: v(-1.6, 0.3, 0.2), anchor: v(-2.1, 0.22, 0.45) },
-  battery_electrical: { cam: v(3.6, 2.0, 1.6), target: v(1.8, 0.7, -0.4), anchor: v(1.9, 0.8, -0.45) },
-  fuel_system: { cam: v(-3.2, 1.2, 3.0), target: v(-1.2, 0.35, 0), anchor: v(-1.2, 0.35, 0) },
-  tyres: { cam: v(3.0, 0.9, 3.0), target: v(AXLE, WHEEL_R, TRACK), anchor: v(AXLE, WHEEL_R + 0.25, TRACK + 0.1) },
-  body: { cam: v(4.0, 1.6, 4.8), target: v(0, 0.7, 0), anchor: v(0, 1.0, 0.85) },
-  interior: { cam: v(1.6, 2.6, 3.2), target: v(-0.2, 0.8, 0), anchor: v(-0.2, 0.95, 0) },
+/** A car's measurements, in metres: what close-ups and kits are placed by. */
+interface Dims {
+  /** x of the front and rear axles (front towards +x) */
+  axleF: number
+  axleR: number
+  /** half the track: the wheels' centres are at z = ±track */
+  track: number
+  wheelR: number
+  length: number
+  height: number
+}
+const STAND_IN: Dims = { axleF: AXLE, axleR: -AXLE, track: TRACK, wheelR: WHEEL_R, length: 4.57, height: 1.41 }
+
+/** Where each close-up looks from and at, scaled to the car (tuned on the stand-in saloon). */
+function shotsFor(d: Dims): Record<HoloFocus, Shot> {
+  const sx = d.length / STAND_IN.length
+  const sy = d.height / STAND_IN.height
+  const { axleF: f, axleR: r, track: t, wheelR: w } = d
+  const nose = d.length / 2
+  const whole: Shot = { cam: v(6.2 * sx, 2.6 * sy, 6.4 * sx), target: v(0, 0.6 * sy, 0), anchor: v(0, 1.5 * sy, 0) }
+  return {
+    whole,
+    engine: { cam: v(f + 2.0 * sx, 1.9 * sy, 2.4 * sx), target: v(f + 0.19, 0.66 * sy, 0), anchor: v(f + 0.26, 0.92 * sy, 0), kit: "engine" },
+    cooling: { cam: v(nose + 1.9 * sx, 1.4 * sy, 1.8 * sx), target: v(nose - 0.3, 0.55 * sy, 0), anchor: v(nose - 0.15, 0.56 * sy, 0) },
+    gearbox: { cam: v(f + 1.2 * sx, 1.2 * sy, 3.0 * sx), target: v(f - 0.36, 0.45 * sy, 0), anchor: v(f - 0.36, 0.45 * sy, 0) },
+    front_brakes: {
+      cam: v(f + 0.55, w + 0.35, t + 1.35),
+      target: v(f - 0.05, w + 0.1, t - 0.1),
+      anchor: v(f - 0.1, w + 0.13, t - 0.07),
+      kit: "brake",
+      wheel: [f, t],
+    },
+    rear_brakes: {
+      cam: v(r - 0.55, w + 0.35, t + 1.35),
+      target: v(r + 0.05, w + 0.1, t - 0.1),
+      anchor: v(r - 0.1, w + 0.13, t - 0.07),
+      kit: "brake",
+      wheel: [r, t],
+    },
+    front_suspension: { cam: v(f + 1.6 * sx, 1.1 * sy, 2.8 * sx), target: v(f, 0.55 * sy, t - 0.15), anchor: v(f, 0.62 * sy, t - 0.15) },
+    rear_suspension: { cam: v(r - 1.6 * sx, 1.1 * sy, 2.8 * sx), target: v(r, 0.55 * sy, t - 0.15), anchor: v(r, 0.62 * sy, t - 0.15) },
+    steering: { cam: v(f + 1.6 * sx, 1.4 * sy, 2.6 * sx), target: v(f - 0.26, 0.5 * sy, 0), anchor: v(f - 0.26, 0.5 * sy, 0) },
+    exhaust: { cam: v(-nose - 1.9 * sx, 0.9 * sy, 2.6 * sx), target: v(-nose + 0.68, 0.3, 0.2), anchor: v(-nose + 0.18, 0.22, 0.45) },
+    battery_electrical: { cam: v(f + 2.2 * sx, 2.0 * sy, 1.6 * sx), target: v(f + 0.44, 0.7 * sy, -0.4), anchor: v(f + 0.54, 0.8 * sy, -0.45) },
+    fuel_system: { cam: v(r - 1.8 * sx, 1.2 * sy, 3.0 * sx), target: v(r + 0.16, 0.35, 0), anchor: v(r + 0.16, 0.35, 0) },
+    tyres: { cam: v(f + 1.6 * sx, 0.9 * sy, 3.0 * sx), target: v(f, w, t), anchor: v(f, w + 0.25, t + 0.1) },
+    body: { cam: v(4.0 * sx, 1.6 * sy, 4.8 * sx), target: v(0, 0.7 * sy, 0), anchor: v(0, 1.0 * sy, t + 0.11) },
+    interior: { cam: v(1.6 * sx, 2.6 * sy, 3.2 * sx), target: v(-0.2, 0.8 * sy, 0), anchor: v(-0.2, 0.95 * sy, 0) },
+  }
+}
+
+/** A car's shape as the backend describes it (see /me/shape). */
+export interface CarShape {
+  url: string
+  wheels: { axleFront: number; axleRear: number; halfTrack: number } | null
+  front: number
+  lengthM: number
 }
 
 interface Part {
@@ -202,6 +232,7 @@ export class HologramScene {
     uTime: { value: 0 },
     uReveal: { value: 3 },
     uCut: { value: new THREE.Vector4(0, 0, 1, 99) },
+    uCutBall: { value: new THREE.Vector4(0, 0, 0, 99) },
   }
   private tweens: Tween[] = []
   private motion = { kmh: 0, discSpin: 0, pistons: 0, squeeze: 0 }
@@ -224,6 +255,12 @@ export class HologramScene {
   private current = -1
   private steps: HoloStep[] = []
   private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+  private dims: Dims = STAND_IN
+  private shots = shotsFor(STAND_IN)
+  // Their car's own shape, once loaded; while it's there the stand-in is hidden.
+  private shape = new THREE.Group()
+  private shapeUrl: string | null = null
+  private pistonY = 0.7
   readonly sound = new HologramSound()
 
   constructor(
@@ -233,11 +270,11 @@ export class HologramScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
     // Cheap phones: fewer pixels, the glow can be switched off.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-    this.camera.position.copy(WIDE.cam)
+    this.camera.position.copy(this.shots.whole.cam)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = true
     this.controls.enablePan = false
-    this.controls.target.copy(WIDE.target)
+    this.controls.target.copy(this.shots.whole.target)
     this.controls.minDistance = 1.2
     this.controls.maxDistance = 14
     this.controls.maxPolarAngle = Math.PI * 0.49
@@ -248,6 +285,7 @@ export class HologramScene {
     this.composer.addPass(new OutputPass())
 
     this.scene.add(this.car)
+    this.car.add(this.shape)
     this.buildCar()
     this.glow = this.part(new THREE.SphereGeometry(0.16, 24, 16), v(0, 0, 0), null, EMERALD, "glow", { opacity: 0, edges: 0 })
 
@@ -294,12 +332,12 @@ export class HologramScene {
     rotation: THREE.Euler | null,
     color: THREE.Color,
     role: string,
-    { opacity = 0.55, edges = 0.3, spins = false, parent = this.car as THREE.Object3D } = {}
+    { opacity = 0.55, edges = 0.3, spins = false, parent = this.car as THREE.Object3D, edgeAngle = 28 } = {}
   ): Part {
     const holder = new THREE.Group()
     holder.position.copy(position)
     const mesh = new THREE.Mesh(geometry, this.material(color, opacity))
-    const line = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 28), this.material(color, edges, true))
+    const line = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, edgeAngle), this.material(color, edges, true))
     if (rotation) {
       mesh.rotation.copy(rotation)
       line.rotation.copy(rotation)
@@ -419,7 +457,7 @@ export class HologramScene {
     this.generation++
     const step = this.steps[index]
     const ms = 1800
-    const shot = SHOTS[step.focus] ?? WIDE
+    const shot = this.shots[step.focus] ?? this.shots.whole
     const tone = new THREE.Color(TONES[step.tone ?? "info"])
     const whole = step.focus === "whole" || step.focus === "body"
 
@@ -443,9 +481,11 @@ export class HologramScene {
     const brake = shot.kit === "brake"
     if (brake && shot.wheel) {
       const [x, z] = shot.wheel
-      this.brakeKit.position.set(x, WHEEL_R, z - 0.1)
-      const role = `wheel:${x},${z}`
+      this.brakeKit.position.set(x, this.dims.wheelR, z - 0.1)
+      const role = this.shapeUrl ? "body" : `wheel:${x},${z}`
       this.shared.uCut.value.set(0, 0, 1, z + 0.2)
+      // Their own car is one piece: open it only around that wheel.
+      this.shared.uCutBall.value.set(x, this.dims.wheelR, 0, this.shapeUrl ? this.dims.wheelR + 0.14 : 99)
       this.tween(this.shared.uCut.value as unknown as Record<string, number>, "w", z - 0.02, 1200)
       this.parts
         .filter((p) => p.role === role)
@@ -487,7 +527,8 @@ export class HologramScene {
     this.ring.visible = this.grid.visible = !drive
     this.overlay.gauge.classList.toggle("on", drive || this.motion.kmh > 1)
 
-    this.fly(drive && whole ? { ...WIDE, cam: v(-5.2, 1.5, 4.6), target: v(0.4, 0.6, 0) } : shot, ms)
+    const wide = this.shots.whole
+    this.fly(drive && whole ? { ...wide, cam: v(-5.2, wide.cam.y * 0.58, 4.6), target: v(0.4, wide.target.y, 0) } : shot, ms)
 
     // The label.
     this.setLabel(null)
@@ -553,9 +594,70 @@ export class HologramScene {
     this.fade((p) => p.role === "body", 0.55, 0.3, ms)
     this.fade((p) => p.role.startsWith("wheel:"), 0.6, 0.35, ms)
     this.fade((p) => ["brake", "disc", "pad", "engine", "piston", "glow"].includes(p.role), 0, 0, ms)
-    this.fly(WIDE, ms, true) // silently: he's finished
+    this.fly(this.shots.whole, ms, true) // silently: he's finished
     // So his next explanation starts from its first step again.
     this.current = -1
+  }
+
+  /**
+   * Their car's own shape (or null for the stand-in). Close-ups, the brake and engine
+   * kits and the labels move to fit it: its wheels, length and height.
+   */
+  async setShape(shape: CarShape | null) {
+    if ((shape?.url ?? null) === this.shapeUrl) return
+    let geometry: THREE.BufferGeometry | null = null
+    if (shape) {
+      const gltf = await new GLTFLoader().loadAsync(shape.url).catch(() => null)
+      const mesh = gltf ? findMesh(gltf.scene) : null
+      if (!mesh) return // no shape after all: keep what's there
+      geometry = toFloat(mesh)
+    }
+    // Out with the old shape.
+    for (const p of this.parts.filter((p) => p.holder.parent === this.shape)) {
+      this.shape.remove(p.holder)
+      p.mesh.geometry.dispose()
+      p.line.geometry.dispose()
+      p.mesh.material.dispose()
+      p.line.material.dispose()
+    }
+    this.parts = this.parts.filter((p) => p.holder.parent !== null)
+    this.shapeUrl = shape?.url ?? null
+
+    const standIn = this.parts.filter((p) => p.holder.parent === this.car && (p.role === "body" || p.role.startsWith("wheel:")))
+    if (!shape || !geometry) {
+      standIn.forEach((p) => (p.holder.visible = true))
+      this.fit(STAND_IN)
+      return
+    }
+    standIn.forEach((p) => (p.holder.visible = false))
+    // Front towards +x, as everything else here assumes.
+    if (shape.front < 0) geometry.rotateY(Math.PI)
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox!
+    const w = shape.wheels
+    const [axleF, axleR] = w ? (shape.front < 0 ? [-w.axleRear, -w.axleFront] : [w.axleFront, w.axleRear]) : [AXLE, -AXLE]
+    const height = box.max.y - box.min.y
+    // Taller cars sit on bigger wheels: a saloon about 0.31 m, a big SUV about 0.39 m.
+    const wheelR = THREE.MathUtils.clamp(0.31 + (height - 1.5) * 0.2, 0.29, 0.4)
+    // Finer edges than the stand-in: the generated car's lines are what make it read.
+    this.part(geometry, v(0, 0, 0), null, EMERALD, "body", { opacity: 0.55, edges: 0.22, parent: this.shape, edgeAngle: 20 })
+    this.fit({ axleF, axleR, track: w?.halfTrack ?? TRACK, wheelR, length: shape.lengthM, height })
+  }
+
+  /** Close-ups, kits and the camera's home, for a car of these measurements. */
+  private fit(d: Dims) {
+    this.dims = d
+    this.shots = shotsFor(d)
+    this.brakeKit.scale.setScalar(d.wheelR / WHEEL_R)
+    const sy = d.height / STAND_IN.height
+    const engineX = d.axleF + 0.26
+    for (const p of this.parts) {
+      if (p.role === "engine") p.holder.position.set(engineX, 0.66 * sy, 0)
+      if (p.role === "piston") p.holder.position.x = engineX
+    }
+    this.pistonY = 0.7 * sy
+    this.controls.maxDistance = 14 * Math.max(1, d.length / STAND_IN.length)
+    if (this.current < 0) this.fly(this.shots.whole, 0, true)
   }
 
   setSoundEffects(on: boolean) {
@@ -613,14 +715,14 @@ export class HologramScene {
     const m = this.motion
     const mps = (m.kmh / 3.6) * 0.35 // slowed so the eye can follow the wheels
     this.distance += mps * dt
-    for (const p of this.parts) if (p.spins) p.holder.rotation.z -= (mps / WHEEL_R) * dt
+    for (const p of this.parts) if (p.spins) p.holder.rotation.z -= (mps / this.dims.wheelR) * dt
     const disc = this.parts.find((p) => p.role === "disc")
-    if (disc) disc.holder.rotation.z -= (m.discSpin + mps / WHEEL_R) * dt
+    if (disc) disc.holder.rotation.z -= (m.discSpin + mps / this.dims.wheelR) * dt
     this.pads[0].holder.position.z = 0.03 - m.squeeze * 0.012
     this.pads[1].holder.position.z = -0.03 + m.squeeze * 0.012
     this.pistons.forEach((p, i) => {
       const phase = (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)
-      p.holder.position.y = 0.7 + Math.sin(t * (6 + m.kmh / 12) + phase) * 0.06 * m.pistons
+      p.holder.position.y = this.pistonY + Math.sin(t * (6 + m.kmh / 12) + phase) * 0.06 * m.pistons
     })
     this.road.position.x = -(this.distance % 1.2)
     const sp = this.streaks.geometry.attributes.position as THREE.BufferAttribute
@@ -683,4 +785,33 @@ export class HologramScene {
     this.composer.dispose()
     this.renderer.dispose()
   }
+}
+
+function findMesh(root: THREE.Object3D): THREE.Mesh | null {
+  let found: THREE.Mesh | null = null
+  root.traverse((o) => {
+    if (!found && (o as THREE.Mesh).isMesh) found = o as THREE.Mesh
+  })
+  return found
+}
+
+/**
+ * The shape files store positions as small integers with a scale on their node
+ * (KHR_mesh_quantization); the glass shader and edges want plain metres.
+ */
+function toFloat(mesh: THREE.Mesh): THREE.BufferGeometry {
+  mesh.updateWorldMatrix(true, false)
+  const src = mesh.geometry
+  const pos = src.attributes.position
+  const out = new THREE.BufferGeometry()
+  const p = new Float32Array(pos.count * 3)
+  const t = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    t.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+    p.set([t.x, t.y, t.z], i * 3)
+  }
+  out.setAttribute("position", new THREE.BufferAttribute(p, 3))
+  if (src.index) out.setIndex(Array.from(src.index.array))
+  out.computeVertexNormals()
+  return out
 }

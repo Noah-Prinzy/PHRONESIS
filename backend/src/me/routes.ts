@@ -90,3 +90,29 @@ me.put('/phone', async (c) => {
     where id = ${user.id}`
   return c.json({ ok: true })
 })
+
+// The 3D shape of a car (?make=&model=&year=), for his hologram: the generation its
+// year belongs to (the newer where two overlap), else the model's newest shape.
+me.get('/shape', async (c) => {
+  const make = c.req.query('make') ?? ''
+  const model = c.req.query('model') ?? ''
+  const year = Number(c.req.query('year')) || null
+  if (!model) return c.json({ shape: null })
+  const [shape] = await sql!`
+    select s.file, s.wheels, s.front, s.length_m, s.photo_author, s.photo_license, s.photo_page, s.generation
+    from car_shape s join car_generation g using (make, model, generation)
+    where (${make} = '' or lower(s.make) = lower(${make})) and lower(s.model) = lower(${model})
+    order by (${year}::int between g.year_from and coalesce(g.year_to, 9999)) desc nulls last, g.year_from desc
+    limit 1`
+  if (!shape) return c.json({ shape: null })
+  return c.json({
+    shape: {
+      url: `/cars/${shape.file}`,
+      wheels: shape.wheels,
+      front: shape.front,
+      lengthM: Number(shape.length_m),
+      generation: shape.generation,
+      credit: { author: shape.photo_author, license: shape.photo_license, page: shape.photo_page },
+    },
+  })
+})

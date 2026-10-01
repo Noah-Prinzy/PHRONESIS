@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { en, type Card } from "@phronesis/shared"
 import { preferences, usePreference } from "@/hooks/use-preference"
+import { api } from "@/lib/api"
 import type { HologramScene } from "./scene"
 
 type HologramCard = Extract<Card, { type: "hologram" }>
@@ -71,6 +72,25 @@ export function Hologram({
   useEffect(() => {
     scene?.setSteps(card.steps)
   }, [scene, card])
+
+  // The car he's showing in its own shape, when one has been made for its generation.
+  const make = card.car?.make
+  const model = card.car?.model
+  const year = card.car?.year
+  useEffect(() => {
+    if (!scene) return
+    if (!model) return void scene.setShape(null)
+    let current = true
+    api.me
+      .shape(make, model, year)
+      .then((shape) => {
+        if (current) void scene.setShape(shape)
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [scene, make, model, year])
 
   useEffect(() => {
     scene?.goTo(step)

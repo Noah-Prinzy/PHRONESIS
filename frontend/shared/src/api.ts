@@ -36,6 +36,18 @@ export interface CarImage {
   generation?: string | null
 }
 
+/** A car's 3D shape for the hologram, made from a photo of its generation (credit it). */
+export interface CarShape {
+  /** on the web app, e.g. "/cars/toyota-premio-second-generation-t260.glb" */
+  url: string
+  wheels: { axleFront: number; axleRear: number; halfTrack: number } | null
+  /** 1: the front is towards +x; -1: towards -x */
+  front: number
+  lengthM: number
+  generation: string
+  credit: { author: string | null; license: string | null; page: string }
+}
+
 export interface Booking {
   id: string
   garage: string
@@ -159,6 +171,11 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id, turns }),
         }).then((r) => r.id),
+      /** The shape his hologram draws for a car; null until one has been made for it. */
+      shape: (make: string | null | undefined, model: string, year?: number | null) =>
+        json<{ shape: CarShape | null }>(
+          `/me/shape?${new URLSearchParams({ make: make ?? '', model, year: year ? String(year) : '' })}`
+        ).then((r) => r.shape),
       /** The number garages call, saved as given; it's confirmed with a code at your first booking. */
       async savePhone(phoneNumber: string): Promise<'saved' | 'taken' | 'failed'> {
         const res = await request(`${baseUrl}/me/phone`, {
