@@ -231,7 +231,13 @@ fetch_fuel <- function(editions = MLIT_EDITIONS) {
     if (!nrow(rows)) return(NULL)
     dplyr::mutate(match_models(rows), edition = s$edition, test = s$test, source_url = s$url)
   })
-  dplyr::bind_rows(cars) |>
+  cars <- dplyr::bind_rows(cars)
+  # The ministry's site unreachable: keep last run's figures rather than fail the whole refresh.
+  if (!nrow(cars)) {
+    warning("no fuel figures fetched; keeping the ones already stored")
+    return(tibble::tibble())
+  }
+  cars |>
     dplyr::mutate(
       # The chassis code's prefix says what powers it: "DAA-", "6AA-" hybrid; "LDA-", "3DA-" diesel.
       fuel = dplyr::case_when(
