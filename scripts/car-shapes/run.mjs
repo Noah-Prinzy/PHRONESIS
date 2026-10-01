@@ -1,5 +1,5 @@
 // The 3D shape of each car generation, for his hologram: its photo -> TRELLIS.2 ->
-// slimmed to ~20,000 triangles, at true size, wheels found -> frontend/web/public/cars,
+// slimmed to ~40,000 triangles, at true size, wheels found -> frontend/web/public/cars,
 // recorded in car_shape with the photographer's credit.
 //
 // Most-driven first: generations are ranked by how many Jiji listings fall in their
@@ -21,7 +21,7 @@ import { generate, QuotaExceeded } from "./trellis.mjs"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const OUT = path.join(root, "frontend/web/public/cars")
 const RAW = path.join(root, ".cache/car-shapes")
-const TRIANGLES = 20000
+const TRIANGLES = 40000
 
 const args = process.argv.slice(2)
 const flag = (name) => args.includes(name)
