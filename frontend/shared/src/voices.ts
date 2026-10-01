@@ -1,6 +1,6 @@
 /**
  * The voices he can speak in. The ids are the engine's (ai-engine/phronesis/voice/voices.py),
- * where each one's accent, manner and fallback voice live.
+ * which maps each to a Microsoft voice.
  */
 export interface VoiceOption {
   id: string
@@ -10,19 +10,31 @@ export interface VoiceOption {
   recommended?: boolean
 }
 
-export const DEFAULT_VOICE = 'achird'
+export const DEFAULT_VOICE = 'ryan'
 
 export const VOICES: VoiceOption[] = [
-  { id: 'achird', name: 'Achird', accent: 'Slight British', manner: 'friendly', recommended: true },
-  { id: 'algieba', name: 'Algieba', accent: 'British', manner: 'smooth and warm' },
-  { id: 'charon', name: 'Charon', accent: 'Ugandan', manner: 'calm and warm' },
-  { id: 'umbriel', name: 'Umbriel', accent: 'Kenyan', manner: 'easy-going' },
+  { id: 'ryan', name: 'Ryan', accent: 'British', manner: 'friendly', recommended: true },
+  { id: 'thomas', name: 'Thomas', accent: 'British', manner: 'calm' },
   { id: 'chilemba', name: 'Chilemba', accent: 'Kenyan', manner: 'clear' },
-  { id: 'zubenelgenubi', name: 'Zubenelgenubi', accent: 'Tanzanian', manner: 'casual' },
+  { id: 'elimu', name: 'Elimu', accent: 'Tanzanian', manner: 'relaxed' },
+  { id: 'abeo', name: 'Abeo', accent: 'Nigerian', manner: 'warm' },
+  { id: 'luke', name: 'Luke', accent: 'South African', manner: 'easy-going' },
 ]
 
-/** "Slight British · friendly" */
+/** Voices people may have chosen before the lineup changed, and the closest one now. */
+const FORMER: Record<string, string> = {
+  achird: 'ryan',
+  algieba: 'thomas',
+  umbriel: 'chilemba',
+  charon: 'elimu',
+  zubenelgenubi: 'elimu',
+}
+
+/** "British · friendly" */
 export const describeVoice = (v: VoiceOption) => `${v.accent} · ${v.manner}`
 
-export const findVoice = (id: string | null | undefined) =>
-  VOICES.find((v) => v.id === id) ?? VOICES.find((v) => v.id === DEFAULT_VOICE)!
+/** A voice by id, a former one by its replacement, anything else the default. */
+export const findVoice = (id: string | null | undefined) => {
+  const key = FORMER[id ?? ''] ?? id
+  return VOICES.find((v) => v.id === key) ?? VOICES.find((v) => v.id === DEFAULT_VOICE)!
+}

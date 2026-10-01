@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiPlayFill } from "@remixicon/react"
-import { DEFAULT_VOICE, describeVoice, en, VOICES } from "@phronesis/shared"
+import { DEFAULT_VOICE, describeVoice, en, findVoice, VOICES } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { preferences, usePreference } from "@/hooks/use-preference"
 import { api } from "@/lib/api"
@@ -217,7 +217,7 @@ export function VoiceList() {
   return (
     <div role="radiogroup" aria-label={en.account.hisVoice} className="flex flex-col">
       {VOICES.map((v) => {
-        const on = v.id === speaker
+        const on = v.id === findVoice(speaker).id
         return (
           <div
             key={v.id}
