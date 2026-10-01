@@ -8,6 +8,18 @@ try {
 
 const port = Number(process.env.BACKEND_PORT ?? 4000)
 
+function emailSettings() {
+  const fromEmail = process.env.EMAIL_FROM?.trim() ?? ''
+  const fromName = process.env.EMAIL_FROM_NAME?.trim() || 'Phronesis'
+  if (process.env.BREVO_API_KEY && fromEmail) {
+    return { provider: 'brevo' as const, key: process.env.BREVO_API_KEY, fromEmail, fromName }
+  }
+  if (process.env.RESEND_API_KEY) {
+    return { provider: 'resend' as const, key: process.env.RESEND_API_KEY, fromEmail: fromEmail || 'onboarding@resend.dev', fromName }
+  }
+  return null
+}
+
 export const env = {
   port,
   databaseUrl: process.env.DATABASE_URL ?? '',
@@ -22,10 +34,9 @@ export const env = {
       : null,
   // Demo sign-in: any 6-digit code is accepted and nothing is sent. Never in production.
   demoCodes: process.env.AUTH_DEMO_CODES === 'true' && process.env.NODE_ENV !== 'production',
-  // Sign-in codes by email (Resend); without a key, codes print in the log.
-  email: process.env.RESEND_API_KEY
-    ? { resendKey: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM || 'Phronesis <onboarding@resend.dev>' }
-    : null,
+  // Sign-in codes by email: Brevo (BREVO_API_KEY, from the sender address verified there) or
+  // Resend (RESEND_API_KEY). Without either, codes print in the log.
+  email: emailSettings(),
   // Sign-in codes over WhatsApp; without these, codes print in the log.
   whatsapp:
     process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_TOKEN
