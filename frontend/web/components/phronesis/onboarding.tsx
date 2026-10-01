@@ -12,6 +12,7 @@ import { authClient, backendUrl } from "@/lib/auth-client"
 import { Wordmark } from "./brand"
 import type { Arrival } from "./home"
 import { Captions, type Spoken } from "./captions"
+import { VoiceCarousel, useChooseVoice, useVoicePreview } from "./voice-picker"
 import { VoiceLine, type Presence } from "./voice-line"
 
 const t = en.onboarding
@@ -22,7 +23,7 @@ const PENDING_NAME = "ph-name"
 /** You chose to give your number later; he doesn't ask again until you book. */
 export const PHONE_LATER = "ph-phone-later"
 
-type Step = "name" | "method" | "email" | "code" | "phone"
+type Step = "name" | "method" | "email" | "code" | "phone" | "voice"
 
 /** What he says on arriving at a step. A new object each time, so saying it again is a new turn. */
 interface Turn {
@@ -119,6 +120,22 @@ export function Onboarding({
   const voice = useVoice(useCallback((text: string, ms: number) => reveal({ id: nextId++, text, ms }), [reveal]))
   const { say, stop } = voice
 
+  // The last step: his voice. How you came (number saved, or later) waits until you've chosen.
+  const [arrival, setArrival] = useState<Arrival>("signedUp")
+  const preview = useVoicePreview()
+  const [, chooseVoice] = useChooseVoice()
+  const hear = (id: string) => {
+    stop()
+    setSpoken([])
+    void preview.play(id).then((ms) => reveal({ id: nextId++, text: t.voiceIntro, ms }))
+  }
+  const chosen = (id: string) => {
+    preview.stop()
+    stop()
+    chooseVoice(id)
+    onDone(name, arrival)
+  }
+
   // He speaks as he arrives at each step.
   useEffect(() => {
     if (!ready) return
@@ -149,7 +166,11 @@ export function Onboarding({
   }
 
   // Once he has asked, you answer. Tapping the line skips to the question.
-  const asked = spoken.length >= turn.lines.length && spoken.every((line) => shown.has(line.id)) && !voice.speaking
+  const finishedAsking = spoken.length >= turn.lines.length && spoken.every((line) => shown.has(line.id)) && !voice.speaking
+  // Once asked, it stays asked for this step: hearing a voice's introduction mustn't take the answer away.
+  const [askedTurn, setAskedTurn] = useState<Turn | null>(null)
+  if (finishedAsking && askedTurn !== turn) setAskedTurn(turn)
+  const asked = finishedAsking || askedTurn === turn
   const skip = () => {
     if (asked) return
     stop()
@@ -215,22 +236,24 @@ export function Onboarding({
       const saved = await api.me.savePhone(number)
       setBusy(false)
       if (saved !== "saved") return setError(saved === "taken" ? t.errors.taken : t.errors.unreachable)
-      stop()
-      return onDone(name, "signedUp")
+      setArrival("signedUp")
+      return go("voice", [t.askVoice(name)])
     }
   }
 
   const later = () => {
     remember(PHONE_LATER, "1", local)
-    stop()
-    onDone(name, "later")
+    setArrival("later")
+    go("voice", [t.askVoice(name)])
   }
 
   const resend = async () => {
     if (await sendCode(email)) setNote(t.resent)
   }
 
-  const presence: Presence = voice.speaking ? "speaking" : busy || (ready && !asked) ? "thinking" : "idle"
+  const presence: Presence =
+    voice.speaking || preview.playing ? "speaking" : busy || (ready && !asked) ? "thinking" : "idle"
+  const level = useCallback(() => Math.max(voice.level(), preview.level()), [voice, preview])
   const field = {
     name: { label: t.namePlaceholder, placeholder: t.namePlaceholder, auto: "given-name", mode: "text", go: t.next },
     email: { label: t.emailLabel, placeholder: t.emailPlaceholder, auto: "email", mode: "email", go: t.sendCode },
@@ -256,6 +279,8 @@ export function Onboarding({
             className="text-[1.375rem] leading-snug font-medium md:text-3xl md:leading-snug xl:text-[2.375rem] xl:leading-tight"
           />
         )}
+
+        {asked && turn.step === "voice" && <VoiceCarousel onHear={hear} onChoose={chosen} />}
 
         {asked && turn.step === "method" && (
           <div className="ph-answer flex flex-col gap-3 md:max-w-md">
@@ -336,7 +361,7 @@ export function Onboarding({
             aria-label={en.controls.interrupt}
             className="flex h-14 flex-1 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-[620px]"
           >
-            <VoiceLine presence={presence} level={voice.level} listenLevel={silent} quiet={silent} room={room} />
+            <VoiceLine presence={presence} level={level} listenLevel={silent} quiet={silent} room={room} />
           </button>
           <span className="size-11 shrink-0" aria-hidden="true" />
         </div>

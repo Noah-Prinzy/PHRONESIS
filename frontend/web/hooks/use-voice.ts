@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api } from "@/lib/api"
+import { authClient } from "@/lib/auth-client"
 import { preferences, usePreference } from "./use-preference"
 
 /** Roughly how long a sentence takes to say, for when there is no audio to measure. */
@@ -22,9 +23,10 @@ const wait = (ms: number, signal: AbortSignal) =>
  * Play one clip. Reports its length the moment it starts; settles when it ends,
  * fails, or is stopped, with whether it ever started (the browser can refuse).
  */
-function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal, onStart: (ms: number) => void) {
+function play(el: HTMLAudioElement, clip: Blob, signal: AbortSignal, onStart: (ms: number) => void) {
   return new Promise<boolean>((resolve) => {
-    const url = URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" }))
+    // MP3 or WAV, as his voice service sent it.
+    const url = URL.createObjectURL(clip)
     let started = false
     const done = () => {
       el.onended = el.onplaying = null
@@ -57,7 +59,7 @@ function play(el: HTMLAudioElement, buffer: ArrayBuffer, signal: AbortSignal, on
  */
 export function useVoice(onSentence: (text: string, ms: number) => void) {
   const [speaking, setSpeaking] = useState(false)
-  const queue = useRef<{ text: string; audio: Promise<ArrayBuffer | null> }[]>([])
+  const queue = useRef<{ text: string; audio: Promise<Blob | null> }[]>([])
   const playing = useRef(false)
   const abort = useRef(new AbortController())
   const audio = useRef<HTMLAudioElement | null>(null)
@@ -70,8 +72,16 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
   // With "He speaks aloud" off in Account, sentences come at reading pace, silently.
   const [voicePreference] = usePreference(preferences.voice)
   const quiet = useRef(voicePreference === "off")
+  // Which of his voices: the account's choice once signed in (this device follows it).
+  const [speaker, setSpeaker] = usePreference(preferences.speaker)
+  const chosen = (authClient.useSession().data?.user as { voice?: string | null } | undefined)?.voice
+  useEffect(() => {
+    if (chosen && chosen !== speaker) setSpeaker(chosen)
+  }, [chosen, speaker, setSpeaker])
+  const speakerRef = useRef(speaker)
   useEffect(() => {
     quiet.current = voicePreference === "off"
+    speakerRef.current = speaker
   })
 
   const element = useCallback(() => {
@@ -129,7 +139,7 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
 
   const say = useCallback(
     (text: string) => {
-      const audio = quiet.current ? Promise.resolve(null) : api.speak(text, abort.current.signal).catch(() => null)
+      const audio = quiet.current ? Promise.resolve(null) : api.speak(text, abort.current.signal, speakerRef.current).catch(() => null)
       queue.current.push({ text, audio })
       void drain()
     },

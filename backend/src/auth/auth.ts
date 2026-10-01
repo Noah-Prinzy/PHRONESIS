@@ -15,6 +15,10 @@ export const auth = betterAuth({
   secret: env.authSecret,
   database: new Pool({ connectionString: env.databaseUrl }),
   trustedOrigins: env.webOrigins,
+  user: {
+    // The voice they chose for him; theirs to change (onboarding, Account).
+    additionalFields: { voice: { type: 'string', required: false, input: true } },
+  },
   socialProviders: env.google
     ? { google: { clientId: env.google.clientId, clientSecret: env.google.clientSecret } }
     : {},

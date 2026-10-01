@@ -69,15 +69,17 @@ async def chat(req: ChatRequest) -> StreamingResponse:
 
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
+    # Which of his voices (phronesis/voice/voices.py); the default if unset or unknown.
+    voice: str | None = Field(default=None, max_length=40)
 
 
 @app.post("/speak")
 async def speak(req: SpeakRequest) -> Response:
     try:
-        audio = await synthesize(req.text)
+        audio, media_type = await synthesize(req.text, req.voice)
     except VoiceError as err:
         raise HTTPException(502, str(err)) from err
-    return Response(audio, media_type="audio/mpeg")
+    return Response(audio, media_type=media_type)
 
 
 # Recordings the browser and phones make: WebM/Ogg Opus, MP4 (Safari), plus the usual files.

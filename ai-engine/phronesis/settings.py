@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     ]
     # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
     observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
-    # His voice, also one setting.
-    voice_name: str = "en-US-AndrewMultilingualNeural"
+    # His voices (phronesis/voice/voices.py): Gemini's speech model, with the same Google key.
+    tts_model: str = "gemini-3.8-flash-tts"
 
     @field_validator("fallback_models", "hearing_models", "observing_models", mode="before")
     @classmethod

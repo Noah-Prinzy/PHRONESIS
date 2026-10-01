@@ -1,5 +1,7 @@
 "use client"
 
+import { DEFAULT_VOICE } from "@phronesis/shared"
+
 import { useCallback, useSyncExternalStore } from "react"
 
 /** Preferences kept on this device. They move to the account once there are several devices to sync. */
@@ -8,6 +10,8 @@ export const preferences = {
   voice: { key: "ph-voice", fallback: "on" as "on" | "off" },
   /** "off": the hologram plays without its sound effects. */
   sfx: { key: "ph-sfx", fallback: "on" as "on" | "off" },
+  /** Which of his voices (@phronesis/shared VOICES); kept in step with the account's choice. */
+  speaker: { key: "ph-speaker", fallback: DEFAULT_VOICE as string },
 }
 
 type Preference = (typeof preferences)[keyof typeof preferences]

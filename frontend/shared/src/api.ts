@@ -121,15 +121,16 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
     },
 
     /** His voice for one sentence, as MP3. */
-    async speak(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+    /** His voice saying `text`, in one of his voices (see voices.ts): MP3 or WAV, typed. */
+    async speak(text: string, signal?: AbortSignal, voice?: string): Promise<Blob> {
       const res = await request(`${baseUrl}/speak`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, voice }),
         signal,
       })
       if (!res.ok) throw new Error(`Voice failed: ${res.status}`)
-      return res.arrayBuffer()
+      return res.blob()
     },
 
     /**

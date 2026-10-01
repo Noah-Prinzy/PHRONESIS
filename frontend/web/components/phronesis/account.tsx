@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { preferences, usePreference } from "@/hooks/use-preference"
 import { api } from "@/lib/api"
+import { VoiceList } from "./voice-picker"
 import { authClient, backendUrl } from "@/lib/auth-client"
 
 const t = en.account
@@ -274,6 +275,13 @@ export function Account({ onClose }: { onClose: () => void }) {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        </Section>
+
+        <Section title={t.hisVoice}>
+          <div className={card}>
+            <VoiceList />
+          </div>
+          <p className="text-xs text-muted-foreground">{t.hisVoiceHint}</p>
         </Section>
 
         <Section title={t.settings}>
