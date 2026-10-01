@@ -1,0 +1,229 @@
+[
+  {
+    "id": "brake-squeal",
+    "ask": "My brakes squeal when I stop.",
+    "reference": "A squeal when braking usually means the brake pads are worn and due for replacement.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "pad"
+    ]
+  },
+  {
+    "id": "brake-grinding",
+    "ask": "There's a grinding noise every time I press the brakes.",
+    "reference": "Grinding when braking means the pads are worn through: metal on metal, damaging the discs. Get it fixed now.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "pad",
+      "metal",
+      "disc",
+      "rotor"
+    ],
+    "urgent": "soon"
+  },
+  {
+    "id": "click-turning",
+    "ask": "My car makes a clicking sound when I turn the steering all the way.",
+    "reference": "Clicking when turning usually points to a failing CV joint, often after its rubber boot splits and the grease escapes.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "cv",
+      "constant velocity",
+      "drive ?shaft",
+      "axle",
+      "boot"
+    ]
+  },
+  {
+    "id": "belt-squeal",
+    "ask": "There's a loud squeal from the engine when I start the car in the morning.",
+    "reference": "A high-pitched squeal from the engine usually means a worn or loose drive (serpentine/fan) belt.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "belt"
+    ]
+  },
+  {
+    "id": "engine-knock",
+    "ask": "The engine knocks, and it gets louder when I accelerate.",
+    "reference": "Engine knock can be poor-quality fuel, carbon build-up or internal damage (bearings); a deep knock rising with revs is serious.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "fuel",
+      "octane",
+      "detonation",
+      "pre-?ignition",
+      "bearing",
+      "rod",
+      "carbon",
+      "spark plug",
+      "timing"
+    ],
+    "urgent": "soon"
+  },
+  {
+    "id": "white-smoke",
+    "ask": "Thick white smoke keeps coming from the exhaust even after the engine warms up, and it smells sweet.",
+    "reference": "Persistent thick white smoke means coolant is burning in the engine, most often a failed head gasket or a cracked head.",
+    "source": "https://www.autozone.com/diy/exhaust/smoke-from-exhaust",
+    "expect": [
+      "head gasket",
+      "coolant",
+      "cracked"
+    ],
+    "urgent": "stop"
+  },
+  {
+    "id": "blue-smoke",
+    "ask": "My exhaust gives out bluish smoke when I accelerate.",
+    "reference": "Blue smoke is burning oil: worn piston rings or valve seals, or a faulty PCV valve.",
+    "source": "https://www.autozone.com/diy/exhaust/smoke-from-exhaust",
+    "expect": [
+      "oil",
+      "piston ring",
+      "valve seal",
+      "pcv"
+    ]
+  },
+  {
+    "id": "black-smoke",
+    "ask": "Black smoke comes out of the exhaust and the car is using more fuel than before.",
+    "reference": "Black smoke means a rich mixture (too much fuel): clogged air filter, faulty oxygen or airflow sensor, or a leaking injector.",
+    "source": "https://www.autozone.com/diy/exhaust/smoke-from-exhaust",
+    "expect": [
+      "rich",
+      "air filter",
+      "injector",
+      "sensor",
+      "too much fuel"
+    ]
+  },
+  {
+    "id": "no-start-click",
+    "ask": "The car won't start, it just clicks fast when I turn the key.",
+    "reference": "Rapid clicking when starting almost always means a weak or dead battery (or corroded terminals); a single click points to the starter.",
+    "source": "https://www.firestonecompleteautocare.com/blog/maintenance/car-wont-start-clicking-noise/",
+    "expect": [
+      "battery",
+      "terminal"
+    ]
+  },
+  {
+    "id": "shake-at-speed",
+    "ask": "The steering wheel shakes when I drive above 90 km/h.",
+    "reference": "A steering wheel that shakes at speed is most often unbalanced wheels; alignment or a damaged tyre are other causes.",
+    "source": "https://www.arnoldclark.com/blog/maintenance/why-is-my-car-vibrating",
+    "expect": [
+      "balanc",
+      "wheel",
+      "tyre",
+      "tire",
+      "alignment"
+    ]
+  },
+  {
+    "id": "pulls-left",
+    "ask": "My car keeps pulling to the left when I'm driving straight.",
+    "reference": "Pulling to one side is most commonly wheel alignment, or a tyre with low pressure; a sticking brake caliper if it pulls when braking.",
+    "source": "https://www.firestonecompleteautocare.com/blog/alignment/what-to-do-when-car-pulls-to-one-side/",
+    "expect": [
+      "alignment",
+      "pressure",
+      "tyre",
+      "tire"
+    ]
+  },
+  {
+    "id": "overheating",
+    "ask": "The temperature gauge is going into the red and I can smell something sweet.",
+    "reference": "A sweet smell with overheating means a coolant leak; overheating can destroy the engine, so stop and let it cool.",
+    "source": "https://www.carfax.com/maintenance/coolant-leak",
+    "expect": [
+      "coolant",
+      "radiator",
+      "leak",
+      "thermostat",
+      "water pump"
+    ],
+    "urgent": "stop"
+  },
+  {
+    "id": "battery-light",
+    "ask": "The battery light came on while I was driving.",
+    "reference": "The battery light while driving means the charging system isn't working: usually the alternator or its belt. The battery will run down within the hour.",
+    "source": "https://www.yourmechanic.com/article/what-does-the-alternator-warning-light-battery-warning-light-warning-light-mean-by-spencer-cates",
+    "expect": [
+      "alternator",
+      "charging",
+      "belt"
+    ]
+  },
+  {
+    "id": "oil-light",
+    "ask": "The red oil light just came on while I'm driving.",
+    "reference": "A red oil light means low oil pressure or level: stop and switch the engine off at once, or the engine can be destroyed.",
+    "source": "https://www.rac.co.uk/drive/advice/car-maintenance/oil-warning-light-causes-and-solutions/",
+    "expect": [
+      "oil"
+    ],
+    "urgent": "stop"
+  },
+  {
+    "id": "hissing",
+    "ask": "I hear a hissing sound under the bonnet after I park.",
+    "reference": "Hissing under the bonnet is often coolant escaping (a leak, possibly on hot parts) or a vacuum leak.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "coolant",
+      "radiator",
+      "vacuum",
+      "leak",
+      "hose"
+    ]
+  },
+  {
+    "id": "ticking",
+    "ask": "There's a ticking sound from the engine that gets faster when I rev it.",
+    "reference": "A ticking engine that follows the revs often means low oil, with the valve train (lifters/tappets) short of lubrication.",
+    "source": "https://deltasoniccarwash.com/common-car-sounds-what-they-mean/",
+    "expect": [
+      "oil",
+      "lifter",
+      "tappet",
+      "valve"
+    ]
+  },
+  {
+    "id": "fuel-premio",
+    "kind": "fact",
+    "ask": "What's the fuel consumption of a 2010 Toyota Premio?",
+    "reference": "Japan's official (JC08) figures for the 2010-12 Premio: 1.5 L about 18.2 km/L, 1.8 L about 16.4 km/L.",
+    "source": "https://www.mlit.go.jp/jidosha/jidosha_fr10_000010.html",
+    "expect": [
+      "18",
+      "16"
+    ]
+  },
+  {
+    "id": "engine-premio",
+    "kind": "fact",
+    "ask": "What engine does a 2010 Toyota Premio have?",
+    "reference": "The second-generation (T260) Premio came with 1.5 L 1NZ-FE, 1.8 L 2ZR and 2.0 L 3ZR petrol four-cylinders.",
+    "source": "https://en.wikipedia.org/wiki/Toyota_Premio",
+    "expect": [
+      "1\\.5",
+      "1\\.8",
+      "2\\.0"
+    ]
+  },
+  {
+    "id": "price-premio",
+    "kind": "fact",
+    "ask": "How much does a 2010 Toyota Premio cost in Uganda right now?",
+    "reference": "Sellers on Jiji were asking roughly 27 to 43 million shillings for 2008-2012 Premios (October 2026).",
+    "source": "https://jiji.ug/cars/toyota-premio",
+    "expect": [
+      "million"
+    ]
+  }
+]
