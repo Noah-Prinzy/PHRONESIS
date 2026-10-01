@@ -22,6 +22,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const OUT = path.join(root, "frontend/web/public/cars")
 const RAW = path.join(root, ".cache/car-shapes")
 const TRIANGLES = 40000
+// Models whose generation photos show a different body (wrong shape if generated).
+const SKIP = [["Toyota", "Fielder"]]
 
 const args = process.argv.slice(2)
 const flag = (name) => args.includes(name)
@@ -75,11 +77,15 @@ function queue() {
     counts as (select make, model, generation, count(*) as listings from owner group by 1, 2, 3),
     ranked as (
       select g.make, g.model, g.generation, g.model_code, g.year_from, g.year_to, g.length,
-             g.image_url, g.image_page, g.image_author, g.image_license, coalesce(c.listings, 0) as listings
+             g.image_url, g.image_page, g.image_author, g.image_license, coalesce(c.listings, 0) as listings,
+             -- The cars that stand for a body type (body_shape) come first: every other car borrows theirs.
+             exists (select 1 from body_shape b where (b.make, b.model, b.generation) = (g.make, g.model, g.generation)) as stands_for_body
       from car_generation g
       left join counts c using (make, model, generation)
-      where g.image_url is not null ${model ? `and g.model ilike $m$${model}$m$` : ""})
-    select coalesce(json_agg(r order by r.listings desc, r.year_from desc), '[]') from ranked r
+      where g.image_url is not null ${model ? `and g.model ilike $m$${model}$m$` : ""}
+        -- Photos that show another body than the car's (the Fielder's are Corolla saloons) wait for a better one.
+        and (g.make, g.model) not in (${SKIP.map(([mk, md]) => `('${mk}', '${md}')`).join(", ")}))
+    select coalesce(json_agg(r order by r.stands_for_body desc, r.listings desc, r.year_from desc), '[]') from ranked r
     where (r.listings > 0 ${model ? "or true" : ""})
       and not exists (select 1 from car_shape s
                       where s.make = r.make and s.model = r.model and s.generation = r.generation)`)

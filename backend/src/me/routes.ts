@@ -98,12 +98,28 @@ me.get('/shape', async (c) => {
   const model = c.req.query('model') ?? ''
   const year = Number(c.req.query('year')) || null
   if (!model) return c.json({ shape: null })
+  // Best first: its own generation (or, without a year, its newest); then the shape of
+  // its body type (an SUV for a Harrier); then another generation of the same model.
   const [shape] = await sql!`
-    select s.file, s.wheels, s.front, s.length_m, s.photo_author, s.photo_license, s.photo_page, s.generation
-    from car_shape s join car_generation g using (make, model, generation)
-    where (${make} = '' or lower(s.make) = lower(${make})) and lower(s.model) = lower(${model})
-    order by (${year}::int between g.year_from and coalesce(g.year_to, 9999)) desc nulls last, g.year_from desc
-    limit 1`
+    with own as (
+      select s.*, g.year_from, g.year_to from car_shape s join car_generation g using (make, model, generation)
+      where (${make} = '' or lower(s.make) = lower(${make})) and lower(s.model) = lower(${model})),
+    body as (
+      select s.*, b.body from car_body cb
+      join body_shape b using (body)
+      join car_shape s on (s.make, s.model, s.generation) = (b.make, b.model, b.generation)
+      where (${make} = '' or lower(cb.make) = lower(${make})) and lower(cb.model) = lower(${model})
+      limit 1)
+    select * from (
+      select own.file, own.wheels, own.front, own.length_m, own.photo_author, own.photo_license, own.photo_page,
+             own.generation, null as body, 1 as rank, own.year_from
+      from own where ${year}::int is null or ${year}::int between own.year_from and coalesce(own.year_to, 9999)
+      union all
+      select file, wheels, front, length_m, photo_author, photo_license, photo_page, generation, body, 2, 0 from body
+      union all
+      select own.file, own.wheels, own.front, own.length_m, own.photo_author, own.photo_license, own.photo_page,
+             own.generation, null, 3, own.year_from from own
+    ) best order by rank, year_from desc limit 1`
   if (!shape) return c.json({ shape: null })
   return c.json({
     shape: {
@@ -112,6 +128,8 @@ me.get('/shape', async (c) => {
       front: shape.front,
       lengthM: Number(shape.length_m),
       generation: shape.generation,
+      // Set when it's the shape of its kind of car, not its own.
+      body: shape.body,
       credit: { author: shape.photo_author, license: shape.photo_license, page: shape.photo_page },
     },
   })

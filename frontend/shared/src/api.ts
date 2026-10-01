@@ -45,6 +45,8 @@ export interface CarShape {
   front: number
   lengthM: number
   generation: string
+  /** Set when it is the shape of its kind of car ("suv"), standing in until its own is made. */
+  body?: string | null
   credit: { author: string | null; license: string | null; page: string }
 }
 
