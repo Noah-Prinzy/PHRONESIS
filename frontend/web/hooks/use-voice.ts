@@ -97,6 +97,10 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
     if (playing.current) return
     const signal = abort.current.signal
     playing.current = true
+    // His voice goes through the analyser's audio context: if the browser started it
+    // suspended (no recent tap), he'd play in silence while his words still appeared.
+    const ctx = analyser.current?.context
+    if (ctx?.state === "suspended") await (ctx as AudioContext).resume().catch(() => {})
     // "Speaking" starts when his voice does, not while the first clip is still loading.
     const begin = (text: string, ms: number) => {
       setSpeaking(true)
@@ -105,6 +109,9 @@ export function useVoice(onSentence: (text: string, ms: number) => void) {
     while (queue.current.length) {
       const { text, audio: pending } = queue.current.shift()!
       const buffer = await pending
+      element() // made on first use, with its analyser
+      const context = analyser.current?.context
+      if (context?.state === "suspended") await (context as AudioContext).resume().catch(() => {})
       if (signal.aborted) return // stop() has already reset everything
       const voiced = buffer && (await play(element(), buffer, signal, (ms) => begin(text, ms || readingTime(text))))
       if (signal.aborted) return

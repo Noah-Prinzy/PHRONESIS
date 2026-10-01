@@ -273,6 +273,13 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
         if (heard) {
           // Your live words show while he hears the recording properly.
           said = await hearProperly(text, heard, controller.signal)
+          if (!said) {
+            // Neither the live words nor the recording caught anything: say so, don't vanish.
+            setHistory(before)
+            if (adding.length) setPending((p) => [...adding, ...p])
+            setError(en.errors.notHeard)
+            return
+          }
           turns = [...before, turn(said)]
           setHistory(turns)
         }
@@ -400,7 +407,10 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
   const onLine = () => {
     // While you're talking, a tap means "I'm done": send it now.
     if (hearing.listening) return hearing.sendNow()
-    // Tapping while he talks or thinks cuts him off and hands you the floor.
+    // You've just finished and he's working on it (hearing you properly, thinking): a tap
+    // that meant "send" mustn't cancel what you said. Once he's speaking, a tap cuts in.
+    if (streaming && !voice.speaking && spoken.length === 0) return
+    // Tapping while he talks cuts him off and hands you the floor.
     inFlight.current?.abort()
     voice.stop()
     if (hearing.supported) hearing.start()
@@ -583,7 +593,7 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
             {lastUser && (
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
                 <span className="mr-2 text-[0.625rem] font-semibold tracking-widest uppercase">{en.transcript.you}</span>
-                {lastUser.said ?? lastUser.content}
+                {(lastUser.said ?? lastUser.content) || "…"}
               </p>
             )}
             <Captions

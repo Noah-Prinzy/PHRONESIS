@@ -105,6 +105,7 @@ export const en = {
   errors: {
     unreachable: 'I can’t reach my thinking right now. Try again in a moment.',
     interrupted: 'I lost my train of thought there.',
+    notHeard: 'I didn’t catch that. Could you say it again?',
   },
   show: {
     open: 'Show Phronesis a photo, video or sound',

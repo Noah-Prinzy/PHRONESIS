@@ -31,6 +31,41 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
+/** Hearing works with the live recognizer, or with the microphone and a recording alone. */
+function canHear(): boolean {
+  if (recognitionCtor()) return true
+  return typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)
+}
+
+/** Recognizer errors that won't go away by starting again: stop trying, the recording carries on. */
+const LIVE_GIVES_UP = new Set(["network", "audio-capture", "language-not-supported", "service-not-allowed", "not-allowed"])
+
+/**
+ * One recognition session's words. Each session's results are read whole every time
+ * (not added on), and a result that repeats the one before it plus more (as Android's
+ * recognizer does: "my", "my car", "my car is") replaces it rather than following it.
+ */
+export function sessionWords(results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>) {
+  const finals: string[] = []
+  let interim = ""
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i]
+    const words = r[0].transcript.trim()
+    if (!words) continue
+    if (!r.isFinal) {
+      interim = `${interim} ${words}`.trim()
+      continue
+    }
+    const prev = finals.at(-1)
+    if (prev && words.toLowerCase().startsWith(prev.toLowerCase())) finals[finals.length - 1] = words
+    else finals.push(words)
+  }
+  // The guess in progress can also repeat what's already settled.
+  const settled = finals.join(" ")
+  if (settled && interim.toLowerCase().startsWith(settled.toLowerCase())) interim = interim.slice(settled.length).trim()
+  return { final: settled, interim }
+}
+
 const noSubscription = () => () => {}
 
 /** How long a silence means you've finished, by the patience setting. */
@@ -86,6 +121,11 @@ const RECORDING_TYPES = [
  * The live recognizer often mishears Ugandan English and car talk, so what you
  * say is also recorded; `onFinal` gets the recording along with the live words,
  * and the engine hears it properly before he answers.
+ *
+ * The recording is what counts. If the live recognizer catches nothing (it's
+ * slow, offline, or missing, as in Firefox) but your voice was heard on the
+ * microphone, you're still heard: `onFinal` gets empty live words and the
+ * recording. Your words are never dropped because the recognizer missed them.
  */
 export function useSpeechRecognition({
   onFinal,
@@ -96,7 +136,7 @@ export function useSpeechRecognition({
   onResume: () => string | null
   patience?: Patience
 }) {
-  const supported = useSyncExternalStore(noSubscription, () => recognitionCtor() !== null, () => false)
+  const supported = useSyncExternalStore(noSubscription, canHear, () => false)
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState("")
   const [stage, setStage] = useState<ListenStage>("off")
@@ -110,6 +150,11 @@ export function useSpeechRecognition({
   const finished = useRef(true)
   const graceUntil = useRef(0)
   const voiceRun = useRef(0)
+  // How long your voice has been heard on the microphone this turn, in frames.
+  const voiced = useRef(0)
+  // The words before the recognizer's current session (it restarts now and then).
+  const sessionBase = useRef("")
+  const liveGaveUp = useRef(false)
 
   const stream = useRef<MediaStream | null>(null)
   const analyser = useRef<AnalyserNode | null>(null)
@@ -201,6 +246,9 @@ export function useSpeechRecognition({
     samples.current = null
   }, [])
 
+  // Your voice was on the microphone for at least a moment (about a tenth of a second).
+  const spoke = () => voiced.current > 6
+
   const finish = useCallback(
     (send: boolean) => {
       if (finished.current) return
@@ -212,7 +260,9 @@ export function useSpeechRecognition({
       setListening(false)
       setInterim("")
       setStage("off")
-      if (send && said) {
+      // Sent if the recognizer caught words, or if it didn't but your voice was heard:
+      // the recording is heard properly either way.
+      if (send && (said || spoke())) {
         // Keep the microphone open briefly: if you carry on before he answers, he'll let you.
         graceUntil.current = performance.now() + GRACE_MS
         const carryOver = carried.current
@@ -229,44 +279,52 @@ export function useSpeechRecognition({
   const begin = useCallback(
     (carryOver = "") => {
       const Ctor = recognitionCtor()
-      if (!Ctor || !finished.current) return
+      if (!finished.current || !canHear()) return
       finished.current = false
-      heard.current = carried.current = carryOver
+      heard.current = carried.current = sessionBase.current = carryOver
       pending.current = ""
       graceUntil.current = 0
+      voiced.current = 0
+      liveGaveUp.current = false
       started.current = lastVoice.current = performance.now()
       void openMic().then(record)
 
+      let restarts: number[] = []
       const run = () => {
+        if (!Ctor) return
         const rec = new Ctor()
         rec.lang = "en-US"
         rec.interimResults = true
         rec.continuous = true
         rec.onresult = (event) => {
-          let next = ""
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const r = event.results[i]
-            if (r.isFinal) heard.current = `${heard.current} ${r[0].transcript}`
-            else next += r[0].transcript
-          }
-          pending.current = next
+          const { final, interim } = sessionWords(event.results)
+          heard.current = `${sessionBase.current} ${final}`.trim()
+          pending.current = interim
           lastVoice.current = performance.now()
           setInterim(text())
         }
         rec.onerror = (e) => {
-          if (e.error === "not-allowed" || e.error === "service-not-allowed") finish(false)
+          // The microphone itself was refused: there's nothing to hear with.
+          if (e.error === "not-allowed" && !stream.current) return finish(false)
+          if (LIVE_GIVES_UP.has(e.error)) liveGaveUp.current = true
         }
-        // The browser ends continuous recognition on its own now and then; carry on unless we've finished.
+        // The browser ends continuous recognition on its own now and then; carry on unless we've
+        // finished, the recognizer has given up, or it keeps ending at once (a loop of errors).
         rec.onend = () => {
-          if (finished.current) return
-          if (pending.current) {
-            heard.current = `${heard.current} ${pending.current}`
-            pending.current = ""
+          if (finished.current || recognition.current !== rec) return
+          heard.current = text()
+          pending.current = ""
+          sessionBase.current = heard.current
+          const now = performance.now()
+          restarts = [...restarts.filter((t) => now - t < 3000), now]
+          if (liveGaveUp.current || restarts.length > 4) {
+            recognition.current = null
+            return
           }
           try {
             run()
           } catch {
-            finish(true)
+            recognition.current = null
           }
         }
         recognition.current = rec
@@ -276,7 +334,11 @@ export function useSpeechRecognition({
       setInterim(carryOver)
       setStage("listening")
       setListening(true)
-      run()
+      try {
+        run()
+      } catch {
+        // No live words this time: the microphone and the recording still hear you.
+      }
     },
     [finish, openMic, record]
   )
@@ -291,12 +353,15 @@ export function useSpeechRecognition({
       smoothLevel.current += (lvl - smoothLevel.current) * 0.3
 
       if (!finished.current) {
-        if (lvl > 0.12) lastVoice.current = now
+        if (lvl > 0.12) {
+          lastVoice.current = now
+          voiced.current++
+        }
         const said = text()
         limit.current = soundsUnfinished(said) ? UNFINISHED_MS : PATIENCE_MS[callbacks.current.patience]
         const quiet = now - lastVoice.current
         let next: ListenStage = "listening"
-        if (!said) {
+        if (!said && !spoke()) {
           if (now - started.current > NOTHING_SAID_MS) finish(false)
         } else if (quiet > limit.current) {
           finish(true)
@@ -338,7 +403,7 @@ export function useSpeechRecognition({
 
   /** 0-1: how far into the silence he is before he takes his turn. */
   const quiet = useCallback(() => {
-    if (finished.current || !text()) return 0
+    if (finished.current || (!text() && !spoke())) return 0
     return Math.min(1, Math.max(0, (performance.now() - lastVoice.current - 400) / (limit.current - 400)))
   }, [])
   const level = useCallback(() => smoothLevel.current, [])
