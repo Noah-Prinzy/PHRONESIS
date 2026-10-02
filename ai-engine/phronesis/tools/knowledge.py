@@ -10,6 +10,8 @@ from typing import Any
 
 import asyncpg
 
+from phronesis.embeddings import EmbeddingError, embed, model_id, to_sql
+
 # Listings older than this don't count: prices move.
 FRESH = timedelta(days=30)
 # Around the year he's asked about, how far either side to look.
@@ -273,6 +275,66 @@ async def part_knowledge(conn: asyncpg.Connection, topic: str) -> dict[str, Any]
         "found": True,
         "articles": [
             {"title": r["title"], "summary": _intro(r["content"], 600), "source": r["source_url"]}
+            for r in rows
+        ],
+    }
+
+
+# Reciprocal rank fusion: a passage's score is the sum of 1/(K + rank) over each search
+# that found it, so being near the top of either search counts and both counts more.
+RRF_K = 60
+CANDIDATES = 20
+
+
+async def search_knowledge(
+    conn: asyncpg.Connection, query: str, kind: str | None = None, limit: int = 4
+) -> dict[str, Any]:
+    """Passages from the reference articles that answer `query`, found by meaning (vectors)
+    and by words (full-text) together. Words alone still work if the embedder is down."""
+    query = query.strip()
+    if not query:
+        return {"found": False, "note": "No question to look up."}
+    vector: str | None = None
+    try:
+        vector = to_sql((await embed([query], is_query=True))[0])
+    except EmbeddingError as err:
+        print(f"search_knowledge: words only, {err}")
+    rows = await conn.fetch(
+        f"""with
+           by_meaning as (
+             select id, row_number() over (order by embedding <=> $2::vector) as rank
+             from knowledge_chunk
+             where $2::text is not null and embedding_model = $5 and ($3::text is null or kind = $3)
+             order by embedding <=> $2::vector limit {CANDIDATES}),
+           by_words as (
+             select id, row_number() over (order by ts_rank(fts, q) desc) as rank
+             from knowledge_chunk, plainto_tsquery('english', $1) q
+             where fts @@ q and ($3::text is null or kind = $3)
+             order by ts_rank(fts, q) desc limit {CANDIDATES}),
+           fused as (
+             select id, sum(1.0 / ({RRF_K} + rank)) as score
+             from (select * from by_meaning union all select * from by_words) hits
+             group by id)
+           select c.title, c.heading, c.content, c.source_url, c.license, f.score
+           from fused f join knowledge_chunk c using (id)
+           order by f.score desc limit $4""",
+        query,
+        vector,
+        kind,
+        limit,
+        model_id(),
+    )
+    if not rows:
+        return {"found": False, "note": f"Nothing on file that answers: {query}"}
+    return {
+        "found": True,
+        "passages": [
+            {
+                "from": r["title"] + (f" — {r['heading']}" if r["heading"] else ""),
+                "text": r["content"],
+                "source": r["source_url"],
+                "license": r["license"],
+            }
             for r in rows
         ],
     }

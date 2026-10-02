@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
     observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
+    # Searching by meaning: EmbeddingGemma, run in the engine (ONNX, CPU). The model and its
+    # size ("q4" is 4-bit, about 200 MB) are settings; vectors record which made them, and the
+    # database column is the same size as embedding_dimensions.
+    embedding_model: str = "onnx-community/embeddinggemma-300m-ONNX"
+    embedding_variant: str = "q4"
+    embedding_dimensions: int = 768
+    embedding_dir: str = str(ROOT_ENV.parent / ".cache" / "embedding-model")
+
     @field_validator("fallback_models", "hearing_models", "observing_models", mode="before")
     @classmethod
     def split_models(cls, value: object) -> object:

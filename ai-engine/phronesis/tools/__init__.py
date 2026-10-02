@@ -103,6 +103,22 @@ SCHEMAS = [
         ["topic"],
     ),
     _fn(
+        "search_knowledge",
+        "Search the reference articles by meaning: how a part works or fails, what a symptom can "
+        "point to, how a car is built. Ask it in plain words, as the problem is described "
+        "(\"knocking when turning\", \"why a CV joint clicks\"). Quote nothing it doesn't say; if "
+        "it finds nothing, say you don't have that.",
+        {
+            "question": {"type": "string", "description": "What to look up, in plain words"},
+            "kind": {
+                "type": "string",
+                "enum": ["part", "model", "manufacturing"],
+                "description": "Narrow to parts, car models or how cars are made, when clear",
+            },
+        },
+        ["question"],
+    ),
+    _fn(
         "show_hologram",
         "Show their car as a hologram while you explain: where a problem is, how a part works, how "
         "fast it goes. Call it BEFORE you speak, with one step per sentence you're about to say (2 to "
@@ -346,7 +362,7 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
         memo = f"[On screen: your finding — {args['title']} ({args['urgency']}, confidence {args['confidence']}/5{cost})]"
         return Outcome({"shown": True}, card, memo)
 
-    if name in ("car_prices", "car_facts", "part_knowledge"):
+    if name in ("car_prices", "car_facts", "part_knowledge", "search_knowledge"):
         pool = await db.pool()
         async with pool.acquire() as conn:
             if name == "car_prices":
@@ -357,6 +373,9 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
                 return Outcome(
                     await knowledge.car_facts(conn, args.get("make"), str(args["model"]), year)
                 )
+            if name == "search_knowledge":
+                kind = args.get("kind") if args.get("kind") in ("part", "model", "manufacturing") else None
+                return Outcome(await knowledge.search_knowledge(conn, str(args["question"]), kind))
             return Outcome(await knowledge.part_knowledge(conn, str(args["topic"])))
 
     if not ctx.user_id:
