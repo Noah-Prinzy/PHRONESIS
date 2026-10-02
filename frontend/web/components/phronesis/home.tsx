@@ -126,12 +126,14 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
   // What he's put on screen with his latest reply, and the car he looks after.
   const [cards, setCards] = useState<Card[]>([])
   const [car, setCar] = useState<CarFacts | null>(null)
+  const carRef = useRef(car)
   // The saved conversation this continues, and how many of its turns came from before this visit.
   const conversationId = useRef<string | null>(null)
   const [restored, setRestored] = useState(0)
   useEffect(() => {
     historyRef.current = history
     pendingRef.current = pending
+    carRef.current = car
   })
 
   // Pick up where you left off: your car, and today's conversation (so he remembers it).
@@ -297,13 +299,22 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
           turns = [...before, turn(said, withObservations(said, await observations(adding, controller.signal)))]
           setHistory(turns)
         }
+        // Hint at the car you have ("my Premio", "my car") and it's there, in its own shape.
+        const mine = carRef.current
+        if (mine && (said.toLowerCase().includes(mine.model.toLowerCase()) || /\bmy (car|ride|vehicle)\b/i.test(said))) {
+          setHolo((now) => now ?? { card: { type: "hologram", car: mine, steps: [{ focus: "whole" }] }, from: saidRef.current, done: false })
+        }
         for await (const event of api.chat(turns, name, controller.signal)) {
           if (event.kind === "card") {
             shownNow.push(event.card)
             setCards([...shownNow])
             const card = event.card
             if (card.type === "hologram") setHolo({ card, from: saidRef.current, done: false })
-            if (event.card.type === "car") setCar(event.card.car)
+            if (card.type === "car") {
+              setCar(card.car)
+              // Hint at your car and it's there, in its own shape; a hologram he's already showing stays.
+              setHolo((now) => now ?? { card: { type: "hologram", car: card.car, steps: [{ focus: "whole" }] }, from: saidRef.current, done: false })
+            }
             continue
           }
           if (event.kind === "memo") {

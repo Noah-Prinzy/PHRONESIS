@@ -13,7 +13,7 @@ import asyncpg
 
 from phronesis.chunking import chunk
 from phronesis.db import pool
-from phronesis.embeddings import EmbeddingError, embed, model_id, to_sql
+from phronesis.embeddings import EmbeddingError, document, embed, model_id, to_sql
 
 
 async def stale_docs(conn: asyncpg.Connection, rebuild: bool) -> list[asyncpg.Record]:
@@ -42,8 +42,8 @@ async def index_doc(conn: asyncpg.Connection, doc: asyncpg.Record) -> int:
         )
         return 0
     # The title goes in front of every passage, so "Overview" still says whose.
-    texts = [f"{doc['title']} — {h}\n{body}" if h else f"{doc['title']}\n{body}" for h, body in passages]
-    vectors = await embed(texts, "RETRIEVAL_DOCUMENT")
+    texts = [document(doc["title"], h, body) for h, body in passages]
+    vectors = await embed(texts)
     async with conn.transaction():
         await conn.execute(
             "delete from knowledge_chunk where source = $1 and title = $2", doc["source"], doc["title"]

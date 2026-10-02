@@ -118,13 +118,13 @@ Web on Vercel, backend and engine on Render (free tier, sleeps when idle), Postg
 ## To do
 
 **Hologram**
-- Show the Hugging Face (TRELLIS.2) car shape in the hologram on both local and deployed; find out why the Premio still draws as the old stand-in.
-- When someone hints at their car ("my Premio", "my 2012 Allion"), pull up that car's hologram straight away, in its own shape. Today it only appears once he calls `show_hologram` or `show_finding`; `remember_car` only saves the car. Idea: have the "car" card from `remember_car` open the hologram with a single "whole car" step (`frontend/web/components/phronesis/home.tsx`), or have `remember_car` emit a hologram card.
+- Done: the Hugging Face (TRELLIS.2) car shape shows in the hologram, local and deployed. The old boxy stand-in only appears while he doesn't know your car yet.
+- Done: when someone hints at their car ("my Premio", "my car", or he saves a new one), its hologram opens straight away in its own shape, as a single "whole car" step (`home.tsx`). A hologram he's already showing stays. Done in the app, not by the model, so it never depends on him choosing a tool.
 - Make shapes for more cars (`pnpm car-shapes`, GPU time permitting), then upsert the new `car_shape` rows into Neon.
 
 **Knowledge retrieval (RAG)**
 - Done: `knowledge_chunk` table (pgvector HNSW + full-text), articles cut by heading (`chunking.py`), EmbeddingGemma-300M run in the engine on ONNX/CPU (`embeddings.py`; free, no quota, 768 dimensions, the model's name stored on every vector), the indexer (`python -m uv run python -m phronesis.knowledge_index`, only what changed), hybrid meaning + words search merged by reciprocal rank fusion, and the `search_knowledge` tool. 83 articles, 1,996 passages indexed locally.
-- Bake the embedding model (~200 MB) into the engine's Docker image so Render doesn't download it on each cold start; apply the migration to Neon and index there.
+- Done: the embedding model (~200 MB) is baked into the engine's Docker image (no download on a Render cold start); the migration is applied to Neon and the articles indexed there.
 - Retrieval eval (is the right passage in the top 5?) and answer eval (correct and cited?) beside `pnpm eval:engine`.
 - More articles: turbo and engine parts, and the Ugandan diagnosis notes (symptom → cause → fix → urgency → UGX cost, per model and generation, mechanic-reviewed). The articles are the weak point, not the retriever.
 - Later: a reranker (cross-encoder, top 30 → 4–6); case memory from real booking outcomes; a fine-tuned embedder and reranker (also for Luganda, which no off-the-shelf model covers well); a fine-tuned small model for narrow jobs and offline use; Qdrant only past tens of millions of vectors. Prices, specs and garages stay exact SQL tools, never embedded.
