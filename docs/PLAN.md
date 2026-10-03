@@ -120,7 +120,8 @@ Web on Vercel, backend and engine on Render (free tier, sleeps when idle), Postg
 **Hologram**
 - Done: the Hugging Face (TRELLIS.2) car shape shows in the hologram, local and deployed. The old boxy stand-in only appears while he doesn't know your car yet.
 - Done: when someone hints at their car ("my Premio", "my car", or he saves a new one), its hologram opens straight away in its own shape, as a single "whole car" step (`home.tsx`). A hologram he's already showing stays. Done in the app, not by the model, so it never depends on him choosing a tool.
-- Make shapes for more cars (`pnpm car-shapes`, GPU time permitting), then upsert the new `car_shape` rows into Neon.
+- Done: shapes for the Land Cruiser Prado (fourth generation) and the Hiace (fifth generation), made on 3 October, in Neon and on the site; four cars have a shape now (with the Premio T260 and Land Cruiser J70). A first batch took about 85 s per car and the free GPU time ran out after two, so expect only a few cars a day.
+- Make shapes for more cars: re-run `pnpm car-shapes --limit 5` each day (230 generations still queued, the Hilux, Noah, Probox, Vitz, Sienta, Land Cruiser J200 and Pajero first), look at each, then copy the new `car_shape` rows to Neon and push the files in `frontend/web/public/cars/`.
 
 **Knowledge retrieval (RAG)**
 - Done: `knowledge_chunk` table (pgvector HNSW + full-text), articles cut by heading (`chunking.py`), EmbeddingGemma-300M run in the engine on ONNX/CPU (`embeddings.py`; free, no quota, 768 dimensions, the model's name stored on every vector), the indexer (`python -m uv run python -m phronesis.knowledge_index`, only what changed), hybrid meaning + words search merged by reciprocal rank fusion, and the `search_knowledge` tool. 83 articles, 1,996 passages indexed locally.
