@@ -132,7 +132,22 @@ Web on Vercel, backend and engine on Render (free tier, sleeps when idle), Postg
 - Built, off by default: a reranker (`phronesis/reranker.py`, MiniLM cross-encoder, 8-bit ONNX on CPU, ~25 MB, baked into the engine image). With `RERANKER_ENABLED=true` search takes the best 20 passages and keeps the best few by how well they answer the question; if it can't run, search keeps its own order. Eval with it on: first for 35/43 (81%, was 70%), MRR 0.87 (was 0.79), top 5 still 41/43; "rotten egg smell" fixed. Cost: about 1.5–2 seconds more per search on this laptop (0.45 s without), and likely more on a small Render instance, so it stays off until we measure it there. Smaller (10 passages, 192 tokens) was faster but worse (77%). Tried and dropped: capping passages per article, and matching any query word (it pushed good answers out). Still missing: "much more fuel than before" and "engine cranks but won't start" (they need diagnosis notes).
 - Done: 16 diagnosis notes of our own (`ai-engine/data/knowledge/diagnosis.md`, loaded with `python -m uv run python -m phronesis.knowledge_notes`, then the indexer): pulls to one side, shakes, overheating, misfires, cranks but won't start, fuel use, smoke colours, rotten eggs, clunks, brakes, gearbox, battery, AC, check engine light, oil light, heavy steering. Each has likely causes, how urgent, what to check, Kampala specifics and the one question to ask. Written by Claude, **not yet reviewed by a mechanic, and with no UGX prices** (I can't verify local prices). Eval with them, reranker off: 53 questions, top 5 for 53 (100%), first for 45 (85%), MRR 0.91. Note: I widened four cases to accept a legitimate answer after seeing the misses, so this score is friendlier than the 43-question one.
 - To do (needs a mechanic): check every diagnosis note (causes, urgency, local parts), add UGX price ranges, and add notes per model and generation (the Premio, Allion, Harrier, Noah, Wish, Ipsum). Then more notes: hesitation and loss of power, vibration at idle, wheel bearings, hybrid battery warnings.
-- Later: a reranker (cross-encoder, top 30 → 4–6); case memory from real booking outcomes; a fine-tuned embedder and reranker (also for Luganda, which no off-the-shelf model covers well); a fine-tuned small model for narrow jobs and offline use; Qdrant only past tens of millions of vectors. Prices, specs and garages stay exact SQL tools, never embedded.
+- Later: switch the reranker on (`RERANKER_ENABLED=true`) once its delay is measured on Render; case memory from real booking outcomes; a fine-tuned embedder and reranker (also for Luganda, which no off-the-shelf model covers well); a fine-tuned small model for narrow jobs and offline use; Qdrant only past tens of millions of vectors. Prices, specs and garages stay exact SQL tools, never embedded.
+
+**Before launch** (none of this is done yet)
+- Mechanic review of the diagnosis notes, with UGX price ranges (above). Nothing he says about cause, urgency or cost has been checked by a Ugandan mechanic.
+- Sign-in codes by WhatsApp, SMS as the backup (see Open decisions). Today they print in the backend log.
+- Publish the Google sign-in app (it is in testing mode, so only listed test accounts can sign in). Postponed for now.
+- Always-on hosting: the Render free tier sleeps when idle, so the first request after a pause waits for a cold start. Decide on a paid instance, which would also let us switch the reranker on.
+- Real garages: he must only recommend garages we have verified, with real prices and opening times.
+- Phone: the Android app or an installable web app (PWA), and testing on the cheap phones and slow connections people here use.
+- Legal and privacy: terms, a privacy policy, and what we keep of voice, photos and conversations.
+- Limits and cost: quotas per person for the chat model, speech and photos, so one user cannot use up the free tiers.
+- Monitoring and backups: error alerts, and a tested restore of the Neon database.
+- A security pass: sign-in, the backend and engine endpoints, and uploaded files.
+
+**Later**
+- Proactive alerts (service due, a booking to confirm), live OBD from the car, payments and Premium, a buying flow, Luganda.
 
 ## Open decisions
 
