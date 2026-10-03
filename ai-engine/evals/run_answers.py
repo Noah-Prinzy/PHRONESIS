@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 
-from phronesis.conversation import chat  # noqa: E402
+from phronesis.conversation import chat
 
 # Questions answered by an exact lookup, not by the articles: which tool should he call.
 LOOKUPS = {"fuel-premio": "car_facts", "engine-premio": "car_facts", "price-premio": "car_prices"}
@@ -98,7 +98,7 @@ async def main() -> None:
     for c in cases:
         try:
             said, calls = await ask(c["ask"])
-        except Exception as err:  # a busy model shouldn't end the whole run
+        except Exception as err:  # noqa: BLE001 - a busy model shouldn't end the whole run
             said, calls = f"[error: {err}]", []
         v = judge(c, said, calls)
         rows.append({"id": c["id"], "ask": c["ask"], "said": said, **v})
