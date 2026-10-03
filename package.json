@@ -16,7 +16,8 @@
     "typecheck": "pnpm -r typecheck",
     "car-shapes": "node scripts/car-shapes/run.mjs",
     "eval:engine": "cd ai-engine && python -m uv run python evals/run_eval.py",
-    "eval:retrieval": "cd ai-engine && python -m uv run python evals/run_retrieval.py"
+    "eval:retrieval": "cd ai-engine && python -m uv run python evals/run_retrieval.py",
+    "eval:answers": "cd ai-engine && python -m uv run python evals/run_answers.py"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

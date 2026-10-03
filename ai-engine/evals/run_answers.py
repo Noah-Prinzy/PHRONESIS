@@ -1,0 +1,133 @@
+"""Is his answer grounded in the articles? Asks the questions in evals/cases.json straight
+through the chat code (no server needed, but it calls the chat model, so it uses quota), and
+records which tools he used and what search_knowledge gave him.
+
+    python -m uv run python evals/run_answers.py              # all cases
+    python -m uv run python evals/run_answers.py oil-light    # just these
+
+For each question it checks:
+  - searched:  for a symptom question, he searched the articles (not answered from memory)
+  - sources:   the articles he was given, so you can see what he leaned on
+  - grounded:  a cause he names (the case's `expect` words) is also in those articles, so the
+               answer rests on the source rather than on his general knowledge
+  - right:     he names a cause the published source gives (as in run_eval.py)
+Spec and price questions come from exact lookups, not articles: they are checked for the right
+tool instead. Writes a report to evals/results/.
+"""
+
+import asyncio
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent))
+
+from phronesis.conversation import chat  # noqa: E402
+
+# Questions answered by an exact lookup, not by the articles: which tool should he call.
+LOOKUPS = {"fuel-premio": "car_facts", "engine-premio": "car_facts", "price-premio": "car_prices"}
+
+
+async def ask(question: str) -> tuple[str, list[dict]]:
+    """His spoken reply, and every tool call he made with what it returned."""
+    calls: list[dict] = []
+    real = chat.tools.run
+
+    async def recording(name: str, arguments: str, ctx):
+        outcome = await real(name, arguments, ctx)
+        calls.append({"tool": name, "arguments": arguments, "result": outcome.result})
+        return outcome
+
+    chat.tools.run = recording
+    try:
+        said = ""
+        async for event in chat.reply([{"role": "user", "content": question}], None):
+            said += event.get("delta", "")
+    finally:
+        chat.tools.run = real
+    return said.strip(), calls
+
+
+def sources(calls: list[dict]) -> tuple[list[str], str]:
+    """The article titles search gave him, and all of their text."""
+    titles: list[str] = []
+    text = []
+    for c in calls:
+        if c["tool"] == "search_knowledge":
+            for p in c["result"].get("passages", []):
+                titles.append(p["from"].split(" — ")[0])
+                text.append(p["text"])
+    return list(dict.fromkeys(titles)), " ".join(text)
+
+
+def judge(case: dict, said: str, calls: list[dict]) -> dict:
+    names = [c["tool"] for c in calls]
+    titles, passages = sources(calls)
+    named = [p for p in case.get("expect", []) if re.search(p, said, re.IGNORECASE)]
+    if case["id"] in LOOKUPS:
+        want = LOOKUPS[case["id"]]
+        return {"kind": "lookup", "checks": {"right_tool": want in names}, "tools": names, "titles": []}
+    in_sources = [p for p in named if re.search(p, passages, re.IGNORECASE)]
+    return {
+        "kind": "article",
+        "checks": {
+            "searched": "search_knowledge" in names,
+            "grounded": bool(in_sources),
+            "right": bool(named),
+        },
+        "tools": names,
+        "titles": titles,
+        "grounded_on": in_sources,
+    }
+
+
+def mark(v: bool | None) -> str:
+    return "—" if v is None else ("✓" if v else "✗")
+
+
+async def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # the ✓ marks, on a Windows console
+    cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
+    only = set(sys.argv[1:])
+    if only:
+        cases = [c for c in cases if c["id"] in only]
+    rows = []
+    for c in cases:
+        try:
+            said, calls = await ask(c["ask"])
+        except Exception as err:  # a busy model shouldn't end the whole run
+            said, calls = f"[error: {err}]", []
+        v = judge(c, said, calls)
+        rows.append({"id": c["id"], "ask": c["ask"], "said": said, **v})
+        print(f"{c['id']:<15} " + "  ".join(f"{k} {mark(x)}" for k, x in v["checks"].items()))
+
+    totals: dict[str, list[bool]] = {}
+    for r in rows:
+        for k, x in r["checks"].items():
+            totals.setdefault(k, []).append(x)
+    summary = "  ".join(f"{k}: {sum(x)}/{len(x)}" for k, x in totals.items())
+    print("\n" + summary)
+
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M")
+    lines = [f"# Answer check, {stamp}", "", summary, ""]
+    for r in rows:
+        flags = " · ".join(f"{k} {mark(x)}" for k, x in r["checks"].items())
+        lines += [
+            f"## {r['id']} — {flags}",
+            f"**Asked:** {r['ask']}",
+            f"**He said:** {r['said'] or '(nothing)'}",
+            f"**Tools:** {', '.join(r['tools']) or 'none'}"
+            + (f" · **Read:** {', '.join(r['titles'])}" if r["titles"] else ""),
+            "",
+        ]
+    (out / f"answers-{stamp}.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"report: evals/results/answers-{stamp}.md")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
