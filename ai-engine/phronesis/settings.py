@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     embedding_variant: str = "q4"
     embedding_dimensions: int = 768
     embedding_dir: str = str(ROOT_ENV.parent / ".cache" / "embedding-model")
+    # The reranker re-reads the best 20 passages with the question and keeps the best few (22M
+    # parameters, ~25 MB, CPU). Off, search keeps the order the two searches gave.
+    reranker_enabled: bool = False
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
+    reranker_file: str = "onnx/model_quint8_avx2.onnx"
+    reranker_dir: str = str(ROOT_ENV.parent / ".cache" / "reranker-model")
 
     @field_validator("fallback_models", "hearing_models", "observing_models", mode="before")
     @classmethod

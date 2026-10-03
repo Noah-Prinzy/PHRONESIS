@@ -1,4 +1,9 @@
+import asyncio
+
+from phronesis.reranker import RerankError
+from phronesis.tools import knowledge
 from phronesis.tools.knowledge import (
+    _best,
     _intro,
     _round,
     fuel_figures,
@@ -58,3 +63,34 @@ def test_fuel_figures_per_engine() -> None:
         "litres_per_100km": "5.5",
     }
     assert out[1]["km_per_litre"] == "15.6–16.4" and out[1]["litres_per_100km"] == "6.1–6.4"
+
+
+ROWS = [
+    {"title": "Exhaust system", "heading": None, "content": "Pipes."},
+    {
+        "title": "Catalytic converter",
+        "heading": "Unwanted reactions",
+        "content": "Rotten egg smell.",
+    },
+    {"title": "Muffler", "heading": None, "content": "Quiet."},
+]
+
+
+def test_reranker_puts_the_best_passage_first(monkeypatch) -> None:
+    async def fake(question: str, texts: list[str]) -> list[float]:
+        return [1.0 if "Rotten" in t else 0.0 for t in texts]
+
+    monkeypatch.setattr(knowledge.settings, "reranker_enabled", True)
+    monkeypatch.setattr(knowledge, "rerank", fake)
+    out = asyncio.run(_best("exhaust smells like rotten eggs", ROWS, 2))
+    assert [r["title"] for r in out] == ["Catalytic converter", "Exhaust system"]
+
+
+def test_search_keeps_its_order_when_the_reranker_cant_run(monkeypatch) -> None:
+    async def broken(question: str, texts: list[str]) -> list[float]:
+        raise RerankError("offline")
+
+    monkeypatch.setattr(knowledge.settings, "reranker_enabled", True)
+    monkeypatch.setattr(knowledge, "rerank", broken)
+    out = asyncio.run(_best("anything", ROWS, 2))
+    assert [r["title"] for r in out] == ["Exhaust system", "Catalytic converter"]

@@ -11,6 +11,8 @@ from typing import Any
 import asyncpg
 
 from phronesis.embeddings import EmbeddingError, embed, model_id, to_sql
+from phronesis.reranker import RerankError, rerank
+from phronesis.settings import settings
 
 # Listings older than this don't count: prices move.
 FRESH = timedelta(days=30)
@@ -284,6 +286,28 @@ async def part_knowledge(conn: asyncpg.Connection, topic: str) -> dict[str, Any]
 # that found it, so being near the top of either search counts and both counts more.
 RRF_K = 60
 CANDIDATES = 20
+# The reranker reads this many of the best, then keeps `limit`.
+RERANK_POOL = 20
+
+
+async def _best(query: str, rows: list[Any], limit: int) -> list[Any]:
+    """The `limit` passages that answer the question best, by the reranker; if it can't run,
+    the order the two searches gave."""
+    if not settings.reranker_enabled or len(rows) <= 1:
+        return rows[:limit]
+    texts = [
+        f"{r['title']} — {r['heading']}: {r['content']}"
+        if r["heading"]
+        else f"{r['title']}: {r['content']}"
+        for r in rows
+    ]
+    try:
+        scores = await rerank(query, texts)
+    except RerankError as err:
+        print(f"search_knowledge: not reranked, {err}")
+        return rows[:limit]
+    order = sorted(range(len(rows)), key=lambda i: scores[i], reverse=True)
+    return [rows[i] for i in order[:limit]]
 
 
 async def search_knowledge(
@@ -321,11 +345,12 @@ async def search_knowledge(
         query,
         vector,
         kind,
-        limit,
+        RERANK_POOL if settings.reranker_enabled else limit,
         model_id(),
     )
     if not rows:
         return {"found": False, "note": f"Nothing on file that answers: {query}"}
+    rows = await _best(query, rows, limit)
     return {
         "found": True,
         "passages": [
