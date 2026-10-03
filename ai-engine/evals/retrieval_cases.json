@@ -21,12 +21,12 @@
     {"id": "knocking", "q": "I hear knocking from the engine when I accelerate", "expect": ["Engine knocking"]},
     {"id": "fuel-economy", "q": "I am using much more fuel than before", "expect": ["Oxygen sensor", "Air filter", "Spark plug", "Mass flow sensor", "Fuel injection"]},
     {"id": "hesitate", "q": "car hesitates and loses power when I press the accelerator", "expect": ["Throttle", "Fuel pump", "Mass flow sensor", "Air filter", "Fuel injection"]},
-    {"id": "fuel-smell", "q": "engine cranks but will not start, I think the fuel is not reaching it", "expect": ["Fuel pump", "Fuel injection"]},
+    {"id": "fuel-smell", "q": "engine cranks but will not start, I think the fuel is not reaching it", "expect": ["Fuel pump", "Fuel injection", "Vapor lock"]},
     {"id": "gearbox-slip", "q": "automatic gearbox slips and shifts harshly", "expect": ["Automatic transmission", "Continuously variable transmission"]},
     {"id": "clutch-slip", "q": "clutch slips and the revs go up but the car doesn't speed up", "expect": ["Clutch", "Manual transmission"]},
     {"id": "cvt", "q": "what is a CVT and does it need special care", "expect": ["Continuously variable transmission"]},
     {"id": "oil-change", "q": "how often should I change my engine oil", "expect": ["Motor oil", "Oil filter"]},
-    {"id": "oil-light", "q": "the oil pressure light came on", "expect": ["Motor oil", "Oil filter"]},
+    {"id": "oil-light", "q": "the oil pressure light came on", "expect": ["Motor oil", "Oil filter", "Oil pump (internal combustion engine)"]},
     {"id": "loud-exhaust", "q": "the exhaust has become very loud", "expect": ["Muffler", "Exhaust manifold", "Catalytic converter"]},
     {"id": "rotten-egg", "q": "exhaust smells like rotten eggs", "expect": ["Catalytic converter"]},
     {"id": "ac-warm", "q": "the air conditioning blows warm air", "expect": ["Automotive air conditioning"]},
@@ -38,7 +38,11 @@
     {"id": "premio-what", "q": "tell me about the Toyota Premio", "expect": ["Toyota Premio"]},
     {"id": "family-van", "q": "which Toyota is a good family minivan", "expect": ["Toyota Noah", "Toyota Wish", "Toyota Alphard", "Toyota Ipsum"]},
     {"id": "inspection", "q": "what is checked in a vehicle inspection", "expect": ["Vehicle inspection"]},
-    {"id": "turbo", "q": "what does a turbocharger do", "expect": [], "gap": true},
-    {"id": "spongy-brake-booster", "q": "how does the brake booster work", "expect": [], "gap": true}
+    {"id": "turbo", "q": "what does a turbocharger do", "expect": ["Turbocharger"]},
+    {"id": "brake-booster", "q": "how does the brake booster work", "expect": ["Vacuum servo"]},
+    {"id": "hard-pedal", "q": "the brake pedal has become very hard to press", "expect": ["Vacuum servo", "Master cylinder", "Brake fluid"]},
+    {"id": "torque-converter", "q": "what does the torque converter do in an automatic", "expect": ["Torque converter"]},
+    {"id": "rain-skid", "q": "car slides on wet roads", "expect": ["Aquaplaning", "Tire"]},
+    {"id": "jump", "q": "how do I jump start a car", "expect": ["Jump start (vehicle)"]}
   ]
 }

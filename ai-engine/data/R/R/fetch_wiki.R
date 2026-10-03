@@ -88,7 +88,16 @@ EVERYDAY_PARTS <- c(
   "Anti-roll bar", "Power steering", "Wheel alignment",
   # wheels, exhaust, comfort
   "Tire", "Catalytic converter", "Muffler", "Exhaust manifold",
-  "Automobile air conditioning", "Windscreen wiper"
+  "Automobile air conditioning", "Windscreen wiper",
+  # added for the gaps the retrieval eval showed (turbo, brake booster, idle, fuel use, bounce)
+  "Turbocharger", "Intercooler", "Supercharger", "Vacuum servo", "Master cylinder",
+  "Brake bleeding", "Brake fade", "Crankshaft position sensor", "Idle air control actuator",
+  "Crankcase ventilation system", "Flywheel", "Torque converter", "Automatic transmission fluid",
+  "Aquaplaning", "Jump start (vehicle)", "Fuel tank", "Vapor lock", "Backfire",
+  "Oil pump (internal combustion engine)", "Inlet manifold", "Exhaust system",
+  "Exhaust gas recirculation", "Variable valve timing", "Glow plug", "Diesel particulate filter",
+  "Common rail", "Diesel engine", "Coil spring", "Leaf spring", "Car suspension",
+  "Tire-pressure monitoring system", "Run-flat tire", "Hybrid Synergy Drive"
 )
 
 fetch_wiki_parts <- function(parts = EVERYDAY_PARTS, max_age_days = 14) {

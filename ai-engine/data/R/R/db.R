@@ -2,6 +2,8 @@
 # schema (dbmate migrations in backend/database/migrations).
 
 env_value <- function(key) {
+  # An exported variable wins (that is how a run is pointed at Neon), then the project root .env.
+  if (nzchar(Sys.getenv(key))) return(Sys.getenv(key))
   # ai-engine/data/R -> project root .env
   for (f in c("../../../.env", ".env")) {
     if (file.exists(f)) {
@@ -17,12 +19,13 @@ db_connect <- function() {
   url <- env_value("DATABASE_URL")
   if (!nzchar(url)) stop("DATABASE_URL not set (root .env or environment)")
   # postgres://user:pass@host:port/dbname?sslmode=disable
-  m <- regmatches(url, regexec("postgres://([^:]+):([^@]+)@([^:]+):([0-9]+)/([^?]+)", url))[[1]]
+  # (Neon's URL has no port.)
+  m <- regmatches(url, regexec("postgres(?:ql)?://([^:]+):([^@]+)@([^:/]+)(?::([0-9]+))?/([^?]+)", url, perl = TRUE))[[1]]
   if (length(m) != 6) stop("cannot parse DATABASE_URL")
   DBI::dbConnect(
     RPostgres::Postgres(),
     user = m[[2]], password = m[[3]],
-    host = m[[4]], port = as.integer(m[[5]]),
+    host = m[[4]], port = if (nzchar(m[[5]])) as.integer(m[[5]]) else 5432L,
     dbname = m[[6]]
   )
 }
