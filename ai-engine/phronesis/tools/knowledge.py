@@ -5,6 +5,7 @@ retrieval first); every answer carries where it came from.
 """
 
 import statistics
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -318,11 +319,13 @@ async def search_knowledge(
     query = query.strip()
     if not query:
         return {"found": False, "note": "No question to look up."}
+    started = time.perf_counter()
     vector: str | None = None
     try:
         vector = to_sql((await embed([query], is_query=True))[0])
     except EmbeddingError as err:
         print(f"search_knowledge: words only, {err}")
+    embedded = time.perf_counter()
     rows = await conn.fetch(
         f"""with
            by_meaning as (
@@ -350,7 +353,15 @@ async def search_knowledge(
     )
     if not rows:
         return {"found": False, "note": f"Nothing on file that answers: {query}"}
+    searched = time.perf_counter()
     rows = await _best(query, rows, limit)
+    done = time.perf_counter()
+    # Timings, to judge on the hosting whether the reranker is worth its delay.
+    print(
+        f"search_knowledge: embed {embedded - started:.2f}s, database {searched - embedded:.2f}s, "
+        f"rerank {done - searched:.2f}s ({'on' if settings.reranker_enabled else 'off'}), "
+        f"{len(rows)} passages"
+    )
     return {
         "found": True,
         "passages": [
