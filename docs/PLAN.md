@@ -125,7 +125,8 @@ Web on Vercel, backend and engine on Render (free tier, sleeps when idle), Postg
 **Knowledge retrieval (RAG)**
 - Done: `knowledge_chunk` table (pgvector HNSW + full-text), articles cut by heading (`chunking.py`), EmbeddingGemma-300M run in the engine on ONNX/CPU (`embeddings.py`; free, no quota, 768 dimensions, the model's name stored on every vector), the indexer (`python -m uv run python -m phronesis.knowledge_index`, only what changed), hybrid meaning + words search merged by reciprocal rank fusion, and the `search_knowledge` tool. 83 articles, 1,996 passages indexed locally.
 - Done: the embedding model (~200 MB) is baked into the engine's Docker image (no download on a Render cold start); the migration is applied to Neon and the articles indexed there.
-- Retrieval eval (is the right passage in the top 5?) and answer eval (correct and cited?) beside `pnpm eval:engine`.
+- Done: retrieval eval (`pnpm eval:retrieval`; 35 questions + 2 known gaps in `ai-engine/evals/retrieval_cases.json`). First score: right article in the top 5 for 37/37 (100%), first for 29/37 (78%), MRR 0.87. Weak spots: "pulls to one side", "rough idle", "fuel economy", "rotten egg smell", and no turbo or brake booster article.
+- Answer eval: correct, and says which article it came from (beside `pnpm eval:engine`, which already checks cause, urgency and manner).
 - More articles: turbo and engine parts, and the Ugandan diagnosis notes (symptom → cause → fix → urgency → UGX cost, per model and generation, mechanic-reviewed). The articles are the weak point, not the retriever.
 - Later: a reranker (cross-encoder, top 30 → 4–6); case memory from real booking outcomes; a fine-tuned embedder and reranker (also for Luganda, which no off-the-shelf model covers well); a fine-tuned small model for narrow jobs and offline use; Qdrant only past tens of millions of vectors. Prices, specs and garages stay exact SQL tools, never embedded.
 
