@@ -25,16 +25,24 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 
-from phronesis.conversation import chat
+from phronesis.conversation import chat, recall
 
 # Questions answered by an exact lookup, not by the articles: which tool should he call.
 LOOKUPS = {"fuel-premio": "car_facts", "engine-premio": "car_facts", "price-premio": "car_prices"}
 
 
 async def ask(question: str) -> tuple[str, list[dict]]:
-    """His spoken reply, and every tool call he made with what it returned."""
+    """His spoken reply, and every lookup behind it: the tools he called, and the passages the
+    engine searched for him before he spoke (recorded as a "prefetch" call)."""
     calls: list[dict] = []
     real = chat.tools.run
+    real_recall = recall.passages_for
+
+    async def recording_recall(text: str):
+        block = await real_recall(text)
+        if block:
+            calls.append({"tool": "prefetch", "arguments": text, "result": block})
+        return block
 
     async def recording(name: str, arguments: str, ctx):
         outcome = await real(name, arguments, ctx)
@@ -42,12 +50,14 @@ async def ask(question: str) -> tuple[str, list[dict]]:
         return outcome
 
     chat.tools.run = recording
+    recall.passages_for = recording_recall
     try:
         said = ""
         async for event in chat.reply([{"role": "user", "content": question}], None):
             said += event.get("delta", "")
     finally:
         chat.tools.run = real
+        recall.passages_for = real_recall
     return said.strip(), calls
 
 
@@ -60,6 +70,10 @@ def sources(calls: list[dict]) -> tuple[list[str], str]:
             for p in c["result"].get("passages", []):
                 titles.append(p["from"].split(" — ")[0])
                 text.append(p["text"])
+        elif c["tool"] == "prefetch":  # lines of "- Title — Heading: passage"
+            for line in c["result"].splitlines():
+                titles.append(line.removeprefix("- ").split(" — ")[0].split(":")[0])
+                text.append(line)
     return list(dict.fromkeys(titles)), " ".join(text)
 
 
@@ -74,7 +88,7 @@ def judge(case: dict, said: str, calls: list[dict]) -> dict:
     return {
         "kind": "article",
         "checks": {
-            "searched": "search_knowledge" in names,
+            "searched": "search_knowledge" in names or "prefetch" in names,
             "grounded": bool(in_sources),
             "right": bool(named),
         },

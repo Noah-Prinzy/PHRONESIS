@@ -75,6 +75,7 @@ def system_prompt(
     car: dict[str, Any] | None = None,
     now: datetime | None = None,
     memories: list[str] | None = None,
+    articles: str | None = None,
 ) -> str:
     parts = [PERSONA]
     if now:
@@ -94,5 +95,11 @@ def system_prompt(
             "Your earlier conversations with them, newest first (the newest may be this one). Bring one "
             "up only when it helps, e.g. to follow up on a booking or a problem they mentioned; never "
             "recite them:\n" + listed
+        )
+    if articles:
+        parts.append(
+            "Looked up for this question in your reference articles. Answer from these, in your own "
+            "plain words, and say what they don't cover rather than filling the gap; never read them "
+            "out or mention them:\n" + articles
         )
     return "\n\n".join(parts)

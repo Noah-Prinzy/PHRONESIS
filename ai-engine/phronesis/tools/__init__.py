@@ -112,8 +112,8 @@ SCHEMAS = [
             "question": {"type": "string", "description": "What to look up, in plain words"},
             "kind": {
                 "type": "string",
-                "enum": ["part", "model", "manufacturing"],
-                "description": "Narrow to parts, car models or how cars are made, when clear",
+                "enum": ["part", "model", "manufacturing", "diagnosis"],
+                "description": "Narrow to parts, car models, how cars are made or symptom diagnosis notes, when clear",
             },
         },
         ["question"],
@@ -374,7 +374,7 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
                     await knowledge.car_facts(conn, args.get("make"), str(args["model"]), year)
                 )
             if name == "search_knowledge":
-                kind = args.get("kind") if args.get("kind") in ("part", "model", "manufacturing") else None
+                kind = args.get("kind") if args.get("kind") in ("part", "model", "manufacturing", "diagnosis") else None
                 return Outcome(await knowledge.search_knowledge(conn, str(args["question"]), kind))
             return Outcome(await knowledge.part_knowledge(conn, str(args["topic"])))
 

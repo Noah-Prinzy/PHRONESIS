@@ -101,3 +101,13 @@ def test_notes_split_at_each_title_and_drop_comments() -> None:
 
     text = "<!-- not for him -->\n\n# One\nFirst.\n\n== A ==\nBody.\n\n# Two\nSecond.\n"
     assert parse(text) == [("One", "First.\n\n== A ==\nBody."), ("Two", "Second.")]
+
+
+def test_symptom_questions_are_searched_for_him_and_the_rest_are_not() -> None:
+    from phronesis.conversation.recall import worth_searching
+
+    assert worth_searching("The engine knocks, and it gets louder when I accelerate.")
+    assert worth_searching("why does my car pull to the left")
+    assert not worth_searching("yes please book it")  # too short, no symptom
+    assert not worth_searching("How much does a 2010 Toyota Premio cost?")  # a price lookup
+    assert not worth_searching("What's the fuel consumption of a Premio with a rough idle?")

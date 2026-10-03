@@ -6,7 +6,7 @@ from typing import Any
 
 from phronesis import tools
 from phronesis.conversation import model as llm
-from phronesis.conversation import summary
+from phronesis.conversation import recall, summary
 from phronesis.conversation.persona import system_prompt
 from phronesis.conversation.speech import SpeechGate
 from phronesis.settings import settings
@@ -80,8 +80,13 @@ async def reply(
     now = datetime.now(KAMPALA)
     car_id, car = await tools.load_car(user_id)
     ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
+    asked = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
+    articles = await recall.passages_for(asked)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt(name, car, now, await summary.memories(user_id))},
+        {
+            "role": "system",
+            "content": system_prompt(name, car, now, await summary.memories(user_id), articles),
+        },
         *history,
     ]
 
