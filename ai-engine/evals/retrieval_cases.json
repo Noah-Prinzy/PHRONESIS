@@ -1,48 +1,452 @@
 {
   "about": "Everyday driver questions and the article(s) that should come back in the top 5. Any title in `expect` counts. `gap: true` marks a question we have no article for yet; it is reported apart and never counts against the score.",
   "cases": [
-    {"id": "brake-shake", "q": "my car shakes when I brake", "expect": ["Disc brake", "Brake pad"]},
-    {"id": "brake-squeal", "q": "squealing noise when I press the brakes", "expect": ["Brake pad", "Disc brake", "Drum brake"]},
-    {"id": "brake-soft", "q": "brake pedal feels soft and goes down to the floor", "expect": ["Brake fluid", "Disc brake", "Brake pad"]},
-    {"id": "abs-light", "q": "what is the ABS light on my dashboard", "expect": ["Anti-lock braking system"]},
-    {"id": "overheat", "q": "why does my engine overheat", "expect": ["Radiator (engine cooling)", "Head gasket", "Thermostat", "Antifreeze", "Pump"]},
-    {"id": "coolant-white-smoke", "q": "white smoke from the exhaust and coolant keeps disappearing", "expect": ["Head gasket", "Cylinder head"]},
-    {"id": "pull-side", "q": "my car pulls to one side when I drive", "expect": ["Wheel alignment", "Tire", "Tie rod"]},
-    {"id": "tyre-wear", "q": "my tyres are wearing out on the inside edge", "expect": ["Wheel alignment", "Tire"]},
-    {"id": "click-turn", "q": "clicking noise when I turn the steering", "expect": ["Constant-velocity joint", "Ball joint", "Drive shaft", "Tie rod"]},
-    {"id": "clunk-bumps", "q": "clunking noise over bumps", "expect": ["Shock absorber", "Bushing (isolator)", "Ball joint", "Anti-roll bar", "MacPherson strut"]},
-    {"id": "bouncy", "q": "the car keeps bouncing after a bump", "expect": ["Shock absorber", "MacPherson strut"]},
-    {"id": "heavy-steering", "q": "steering has become very heavy", "expect": ["Power steering"]},
-    {"id": "start-click", "q": "I turn the key and just hear a click, it won't start", "expect": ["Starter (engine)", "Automotive battery"]},
-    {"id": "dead-battery", "q": "my battery keeps going flat", "expect": ["Automotive battery", "Alternator (automotive)"]},
-    {"id": "battery-light", "q": "the battery warning light came on while driving", "expect": ["Alternator (automotive)", "Automotive battery", "Serpentine belt"]},
-    {"id": "rough-idle", "q": "engine runs rough and misfires", "expect": ["Spark plug", "Ignition coil", "Fuel injection"]},
-    {"id": "check-engine", "q": "check engine light is on", "expect": ["Check engine light", "On-board diagnostics", "Oxygen sensor"]},
-    {"id": "knocking", "q": "I hear knocking from the engine when I accelerate", "expect": ["Engine knocking"]},
-    {"id": "fuel-economy", "q": "I am using much more fuel than before", "expect": ["Oxygen sensor", "Air filter", "Spark plug", "Mass flow sensor", "Fuel injection"]},
-    {"id": "hesitate", "q": "car hesitates and loses power when I press the accelerator", "expect": ["Throttle", "Fuel pump", "Mass flow sensor", "Air filter", "Fuel injection"]},
-    {"id": "fuel-smell", "q": "engine cranks but will not start, I think the fuel is not reaching it", "expect": ["Fuel pump", "Fuel injection", "Vapor lock"]},
-    {"id": "gearbox-slip", "q": "automatic gearbox slips and shifts harshly", "expect": ["Automatic transmission", "Continuously variable transmission"]},
-    {"id": "clutch-slip", "q": "clutch slips and the revs go up but the car doesn't speed up", "expect": ["Clutch", "Manual transmission"]},
-    {"id": "cvt", "q": "what is a CVT and does it need special care", "expect": ["Continuously variable transmission"]},
-    {"id": "oil-change", "q": "how often should I change my engine oil", "expect": ["Motor oil", "Oil filter"]},
-    {"id": "oil-light", "q": "the oil pressure light came on", "expect": ["Motor oil", "Oil filter", "Oil pump (internal combustion engine)"]},
-    {"id": "loud-exhaust", "q": "the exhaust has become very loud", "expect": ["Muffler", "Exhaust manifold", "Catalytic converter"]},
-    {"id": "rotten-egg", "q": "exhaust smells like rotten eggs", "expect": ["Catalytic converter"]},
-    {"id": "ac-warm", "q": "the air conditioning blows warm air", "expect": ["Automotive air conditioning"]},
-    {"id": "belt-squeal", "q": "squealing from the engine belt when I start", "expect": ["Serpentine belt", "Alternator (automotive)"]},
-    {"id": "timing-belt", "q": "when should the timing belt be replaced", "expect": ["Timing belt (camshaft)"]},
-    {"id": "headlights", "q": "my headlights are very dim", "expect": ["Headlamp", "Alternator (automotive)", "Automotive battery"]},
-    {"id": "wipers", "q": "wipers leave streaks on the windscreen", "expect": ["Windscreen wiper"]},
-    {"id": "diff-whine", "q": "whining noise from the rear axle", "expect": ["Differential (mechanical device)", "Drive shaft"]},
-    {"id": "premio-what", "q": "tell me about the Toyota Premio", "expect": ["Toyota Premio"]},
-    {"id": "family-van", "q": "which Toyota is a good family minivan", "expect": ["Toyota Noah", "Toyota Wish", "Toyota Alphard", "Toyota Ipsum"]},
-    {"id": "inspection", "q": "what is checked in a vehicle inspection", "expect": ["Vehicle inspection"]},
-    {"id": "turbo", "q": "what does a turbocharger do", "expect": ["Turbocharger"]},
-    {"id": "brake-booster", "q": "how does the brake booster work", "expect": ["Vacuum servo"]},
-    {"id": "hard-pedal", "q": "the brake pedal has become very hard to press", "expect": ["Vacuum servo", "Master cylinder", "Brake fluid"]},
-    {"id": "torque-converter", "q": "what does the torque converter do in an automatic", "expect": ["Torque converter"]},
-    {"id": "rain-skid", "q": "car slides on wet roads", "expect": ["Aquaplaning", "Tire"]},
-    {"id": "jump", "q": "how do I jump start a car", "expect": ["Jump start (vehicle)"]}
+    {
+      "id": "brake-shake",
+      "q": "my car shakes when I brake",
+      "expect": [
+        "Disc brake",
+        "Brake pad"
+      ]
+    },
+    {
+      "id": "brake-squeal",
+      "q": "squealing noise when I press the brakes",
+      "expect": [
+        "Brake pad",
+        "Disc brake",
+        "Drum brake",
+        "Diagnosis: brake noise and a soft pedal"
+      ]
+    },
+    {
+      "id": "brake-soft",
+      "q": "brake pedal feels soft and goes down to the floor",
+      "expect": [
+        "Brake fluid",
+        "Disc brake",
+        "Brake pad",
+        "Diagnosis: brake noise and a soft pedal"
+      ]
+    },
+    {
+      "id": "abs-light",
+      "q": "what is the ABS light on my dashboard",
+      "expect": [
+        "Anti-lock braking system"
+      ]
+    },
+    {
+      "id": "overheat",
+      "q": "why does my engine overheat",
+      "expect": [
+        "Radiator (engine cooling)",
+        "Head gasket",
+        "Thermostat",
+        "Antifreeze",
+        "Pump",
+        "Diagnosis: engine overheating"
+      ]
+    },
+    {
+      "id": "coolant-white-smoke",
+      "q": "white smoke from the exhaust and coolant keeps disappearing",
+      "expect": [
+        "Head gasket",
+        "Cylinder head",
+        "Diagnosis: exhaust smoke colours"
+      ]
+    },
+    {
+      "id": "pull-side",
+      "q": "my car pulls to one side when I drive",
+      "expect": [
+        "Wheel alignment",
+        "Tire",
+        "Tie rod",
+        "Diagnosis: car pulls to one side"
+      ]
+    },
+    {
+      "id": "tyre-wear",
+      "q": "my tyres are wearing out on the inside edge",
+      "expect": [
+        "Wheel alignment",
+        "Tire"
+      ]
+    },
+    {
+      "id": "click-turn",
+      "q": "clicking noise when I turn the steering",
+      "expect": [
+        "Constant-velocity joint",
+        "Ball joint",
+        "Drive shaft",
+        "Tie rod"
+      ]
+    },
+    {
+      "id": "clunk-bumps",
+      "q": "clunking noise over bumps",
+      "expect": [
+        "Shock absorber",
+        "Bushing (isolator)",
+        "Ball joint",
+        "Anti-roll bar",
+        "MacPherson strut",
+        "Diagnosis: clunking or knocking over bumps"
+      ]
+    },
+    {
+      "id": "bouncy",
+      "q": "the car keeps bouncing after a bump",
+      "expect": [
+        "Shock absorber",
+        "MacPherson strut",
+        "Diagnosis: clunking or knocking over bumps"
+      ]
+    },
+    {
+      "id": "heavy-steering",
+      "q": "steering has become very heavy",
+      "expect": [
+        "Power steering",
+        "Diagnosis: steering is heavy or noisy"
+      ]
+    },
+    {
+      "id": "start-click",
+      "q": "I turn the key and just hear a click, it won't start",
+      "expect": [
+        "Starter (engine)",
+        "Automotive battery",
+        "Diagnosis: flat battery or will not start with a click"
+      ]
+    },
+    {
+      "id": "dead-battery",
+      "q": "my battery keeps going flat",
+      "expect": [
+        "Automotive battery",
+        "Alternator (automotive)",
+        "Diagnosis: flat battery or will not start with a click"
+      ]
+    },
+    {
+      "id": "battery-light",
+      "q": "the battery warning light came on while driving",
+      "expect": [
+        "Alternator (automotive)",
+        "Automotive battery",
+        "Serpentine belt"
+      ]
+    },
+    {
+      "id": "rough-idle",
+      "q": "engine runs rough and misfires",
+      "expect": [
+        "Spark plug",
+        "Ignition coil",
+        "Fuel injection",
+        "Diagnosis: engine runs rough or misfires"
+      ]
+    },
+    {
+      "id": "check-engine",
+      "q": "check engine light is on",
+      "expect": [
+        "Check engine light",
+        "On-board diagnostics",
+        "Oxygen sensor",
+        "Diagnosis: check engine light is on"
+      ]
+    },
+    {
+      "id": "knocking",
+      "q": "I hear knocking from the engine when I accelerate",
+      "expect": [
+        "Engine knocking"
+      ]
+    },
+    {
+      "id": "fuel-economy",
+      "q": "I am using much more fuel than before",
+      "expect": [
+        "Oxygen sensor",
+        "Air filter",
+        "Spark plug",
+        "Mass flow sensor",
+        "Fuel injection",
+        "Diagnosis: using more fuel than before"
+      ]
+    },
+    {
+      "id": "hesitate",
+      "q": "car hesitates and loses power when I press the accelerator",
+      "expect": [
+        "Throttle",
+        "Fuel pump",
+        "Mass flow sensor",
+        "Air filter",
+        "Fuel injection",
+        "Diagnosis: engine runs rough or misfires"
+      ]
+    },
+    {
+      "id": "fuel-smell",
+      "q": "engine cranks but will not start, I think the fuel is not reaching it",
+      "expect": [
+        "Fuel pump",
+        "Fuel injection",
+        "Vapor lock",
+        "Diagnosis: engine cranks but will not start"
+      ]
+    },
+    {
+      "id": "gearbox-slip",
+      "q": "automatic gearbox slips and shifts harshly",
+      "expect": [
+        "Automatic transmission",
+        "Continuously variable transmission",
+        "Diagnosis: automatic gearbox slips or shifts harshly"
+      ]
+    },
+    {
+      "id": "clutch-slip",
+      "q": "clutch slips and the revs go up but the car doesn't speed up",
+      "expect": [
+        "Clutch",
+        "Manual transmission"
+      ]
+    },
+    {
+      "id": "cvt",
+      "q": "what is a CVT and does it need special care",
+      "expect": [
+        "Continuously variable transmission"
+      ]
+    },
+    {
+      "id": "oil-change",
+      "q": "how often should I change my engine oil",
+      "expect": [
+        "Motor oil",
+        "Oil filter"
+      ]
+    },
+    {
+      "id": "oil-light",
+      "q": "the oil pressure light came on",
+      "expect": [
+        "Motor oil",
+        "Oil filter",
+        "Oil pump (internal combustion engine)",
+        "Diagnosis: oil pressure light or low oil"
+      ]
+    },
+    {
+      "id": "loud-exhaust",
+      "q": "the exhaust has become very loud",
+      "expect": [
+        "Muffler",
+        "Exhaust manifold",
+        "Catalytic converter"
+      ]
+    },
+    {
+      "id": "rotten-egg",
+      "q": "exhaust smells like rotten eggs",
+      "expect": [
+        "Catalytic converter",
+        "Diagnosis: exhaust smells like rotten eggs"
+      ]
+    },
+    {
+      "id": "ac-warm",
+      "q": "the air conditioning blows warm air",
+      "expect": [
+        "Automotive air conditioning",
+        "Diagnosis: air conditioning blows warm air"
+      ]
+    },
+    {
+      "id": "belt-squeal",
+      "q": "squealing from the engine belt when I start",
+      "expect": [
+        "Serpentine belt",
+        "Alternator (automotive)"
+      ]
+    },
+    {
+      "id": "timing-belt",
+      "q": "when should the timing belt be replaced",
+      "expect": [
+        "Timing belt (camshaft)"
+      ]
+    },
+    {
+      "id": "headlights",
+      "q": "my headlights are very dim",
+      "expect": [
+        "Headlamp",
+        "Alternator (automotive)",
+        "Automotive battery"
+      ]
+    },
+    {
+      "id": "wipers",
+      "q": "wipers leave streaks on the windscreen",
+      "expect": [
+        "Windscreen wiper"
+      ]
+    },
+    {
+      "id": "diff-whine",
+      "q": "whining noise from the rear axle",
+      "expect": [
+        "Differential (mechanical device)",
+        "Drive shaft"
+      ]
+    },
+    {
+      "id": "premio-what",
+      "q": "tell me about the Toyota Premio",
+      "expect": [
+        "Toyota Premio"
+      ]
+    },
+    {
+      "id": "family-van",
+      "q": "which Toyota is a good family minivan",
+      "expect": [
+        "Toyota Noah",
+        "Toyota Wish",
+        "Toyota Alphard",
+        "Toyota Ipsum"
+      ]
+    },
+    {
+      "id": "inspection",
+      "q": "what is checked in a vehicle inspection",
+      "expect": [
+        "Vehicle inspection"
+      ]
+    },
+    {
+      "id": "turbo",
+      "q": "what does a turbocharger do",
+      "expect": [
+        "Turbocharger"
+      ]
+    },
+    {
+      "id": "brake-booster",
+      "q": "how does the brake booster work",
+      "expect": [
+        "Vacuum servo"
+      ]
+    },
+    {
+      "id": "hard-pedal",
+      "q": "the brake pedal has become very hard to press",
+      "expect": [
+        "Vacuum servo",
+        "Master cylinder",
+        "Brake fluid"
+      ]
+    },
+    {
+      "id": "torque-converter",
+      "q": "what does the torque converter do in an automatic",
+      "expect": [
+        "Torque converter"
+      ]
+    },
+    {
+      "id": "rain-skid",
+      "q": "car slides on wet roads",
+      "expect": [
+        "Aquaplaning",
+        "Tire"
+      ]
+    },
+    {
+      "id": "jump",
+      "q": "how do I jump start a car",
+      "expect": [
+        "Jump start (vehicle)"
+      ]
+    },
+    {
+      "id": "shake-wheel",
+      "q": "the steering wheel shakes at 90 kmh",
+      "expect": [
+        "Diagnosis: steering wheel or car shakes"
+      ]
+    },
+    {
+      "id": "black-smoke",
+      "q": "black smoke coming from my exhaust",
+      "expect": [
+        "Diagnosis: exhaust smoke colours"
+      ]
+    },
+    {
+      "id": "blue-smoke",
+      "q": "blue smoke from the exhaust and the oil keeps going down",
+      "expect": [
+        "Diagnosis: exhaust smoke colours"
+      ]
+    },
+    {
+      "id": "no-start-hot",
+      "q": "car starts when cold but not when it is hot",
+      "expect": [
+        "Diagnosis: engine cranks but will not start"
+      ]
+    },
+    {
+      "id": "cvt-whine",
+      "q": "my CVT jerks when pulling away",
+      "expect": [
+        "Diagnosis: automatic gearbox slips or shifts harshly"
+      ]
+    },
+    {
+      "id": "grind-brake",
+      "q": "grinding noise when I brake",
+      "expect": [
+        "Diagnosis: brake noise and a soft pedal"
+      ]
+    },
+    {
+      "id": "battery-light-diag",
+      "q": "battery light on and headlights dim",
+      "expect": [
+        "Diagnosis: flat battery or will not start with a click"
+      ]
+    },
+    {
+      "id": "ac-weak",
+      "q": "AC is not cold anymore",
+      "expect": [
+        "Diagnosis: air conditioning blows warm air"
+      ]
+    },
+    {
+      "id": "blinking-cel",
+      "q": "check engine light is flashing",
+      "expect": [
+        "Diagnosis: check engine light is on",
+        "Check engine light"
+      ]
+    },
+    {
+      "id": "oil-red",
+      "q": "red oil light on the dashboard",
+      "expect": [
+        "Diagnosis: oil pressure light or low oil"
+      ]
+    }
   ]
 }

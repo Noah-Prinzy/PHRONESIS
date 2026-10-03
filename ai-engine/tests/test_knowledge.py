@@ -94,3 +94,10 @@ def test_search_keeps_its_order_when_the_reranker_cant_run(monkeypatch) -> None:
     monkeypatch.setattr(knowledge, "rerank", broken)
     out = asyncio.run(_best("anything", ROWS, 2))
     assert [r["title"] for r in out] == ["Exhaust system", "Catalytic converter"]
+
+
+def test_notes_split_at_each_title_and_drop_comments() -> None:
+    from phronesis.knowledge_notes import parse
+
+    text = "<!-- not for him -->\n\n# One\nFirst.\n\n== A ==\nBody.\n\n# Two\nSecond.\n"
+    assert parse(text) == [("One", "First.\n\n== A ==\nBody."), ("Two", "Second.")]
