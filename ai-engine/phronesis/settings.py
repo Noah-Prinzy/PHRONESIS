@@ -34,9 +34,16 @@ class Settings(BaseSettings):
     # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
     observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
-    # Searching by meaning: EmbeddingGemma, run in the engine (ONNX, CPU). The model and its
-    # size ("q4" is 4-bit, about 200 MB) are settings; vectors record which made them, and the
-    # database column is the same size as embedding_dimensions.
+    # Searching by meaning: EmbeddingGemma. "huggingface" has Hugging Face run it (free, needs
+    # hf_token): the engine stays small enough for a 512 MB host. "local" runs it in the engine
+    # (ONNX, CPU), but needs about 600 MB of memory. The two make different vectors, so each
+    # records which made it; changing provider means embedding again. The size ("q4" is 4-bit,
+    # about 200 MB, local only) is a setting, and the database column is as large as
+    # embedding_dimensions.
+    embedding_provider: str = "gemini"
+    embedding_gemini_model: str = "gemini-embedding-001"
+    hf_token: str = ""
+    embedding_hosted_model: str = "google/embeddinggemma-300m"
     embedding_model: str = "onnx-community/embeddinggemma-300m-ONNX"
     embedding_variant: str = "q4"
     embedding_dimensions: int = 768
