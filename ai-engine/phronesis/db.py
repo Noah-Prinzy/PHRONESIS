@@ -3,7 +3,7 @@ migrations); the engine reads and writes the tables his tools need."""
 
 import asyncpg
 
-from phronesis.settings import settings
+from phronesis.config import settings
 
 _pool: asyncpg.Pool | None = None
 

@@ -25,12 +25,26 @@ The key can fine-tune Ministral 3B, 8B and 14B, and Mistral Large. Voxtral TTS
 (`voxtral-mini-tts`) and live transcription (`voxtral-mini-transcribe-realtime`) are both
 available on the same key.
 
+### The answer eval (`evals/run_answers.py --model`, 19 questions, 13 October)
+
+| Model | Grounded | Right | Right tool | One question | First word (median) |
+|---|---|---|---|---|---|
+| Gemma 4 31B (OpenRouter, v1) | 12/16 | 15/16 | 3/3 | 18/19 | 3.4 s |
+| **Mistral Large 3** (`mistral-large-2512`) | **13/16** | **15/16** | 3/3 | 18/19 | **2.1 s** |
+| Mistral Small 4 (`mistral-small-2603`) | 13/16 | 15/16 | 3/3 | 19/19 | 2.1 s |
+| Mistral Medium 3.5 | 13/16 | 15/16 | 3/3 | 19/19 | 3.5 s |
+| Mistral Large 4 | 9/16 | 9/16 | 3/3 | 19/19 | 31 s (7 empty answers) |
+
+Large 3 is the main model: it ties Small 4 on these single questions but is the stronger model
+for long conversations and the stage. Large 4 isn't usable for him yet (it said nothing to 7 of
+19 questions). On the stage, warm, he starts speaking in 1.2–2.3 s.
+
 ## 1. Models
 
 The chain of models, each tried when the one before fails before saying anything:
 
-1. **`mistral-large-latest`** (Mistral's API): the main model.
-2. **`mistral-small-latest`** (Mistral's API): cheaper, for when Large is overloaded.
+1. **`mistral-large-2512`** (Mistral Large 3, Mistral's API): the main model.
+2. **`mistral-small-2603`** (Mistral Small 4, Mistral's API): cheaper, for when Large is overloaded.
 3. **`google/gemma-4-31b-it`** (OpenRouter): covers Mistral being down. It needs OpenRouter credit.
 4. **`google:gemma-4-26b-a4b-it`** (Google AI Studio, free): the last resort.
 
@@ -164,9 +178,9 @@ ai-engine/training/   dataset generation and fine-tune jobs
 
 ## Order
 
-1. **Freeze v1:** commit everything outstanding and tag `engine-v1`. Record a baseline on the
-   evals with Gemma.
-2. **Skeleton:** the new layout, the Mistral provider and the fallback chain, with the tools
+1. **Done, 13 October. Freeze v1:** commit everything outstanding and tag `engine-v1`. Record a
+   baseline on the evals with Gemma.
+2. **Done, 13 October. Skeleton:** the new layout, the Mistral provider and the fallback chain, with the tools
    carried over. Contract tests check every endpoint still answers as before. Run the evals
    with Mistral Large and Small, and tune the persona until he looks things up.
 3. **Voice:** Voxtral speaking and hearing, with fallbacks.

@@ -6,8 +6,8 @@ recording comes here and a model that listens to the audio itself writes the
 transcript, told who is talking and what about. Its words replace the live guess.
 """
 
-from phronesis.gemini import GeminiError, first_answer
-from phronesis.settings import settings
+from phronesis.config import settings
+from phronesis.senses.gemini import GeminiError, first_answer
 
 MIME_TYPES = {
     "webm": "audio/webm",

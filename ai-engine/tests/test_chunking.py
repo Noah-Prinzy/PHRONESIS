@@ -1,5 +1,5 @@
-from phronesis.chunking import MAX, chunk
-from phronesis.embeddings import document, to_sql
+from phronesis.knowledge.chunking import MAX, chunk
+from phronesis.knowledge.embeddings import document, to_sql
 
 ARTICLE = (
     "A CV joint is a joint in the drive shaft. " * 12

@@ -19,8 +19,8 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 
 from phronesis.db import pool
-from phronesis.embeddings import model_id
-from phronesis.tools.knowledge import search_knowledge
+from phronesis.knowledge.embeddings import model_id
+from phronesis.knowledge.search import search_knowledge
 
 TOP = 5
 

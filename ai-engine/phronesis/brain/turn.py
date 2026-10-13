@@ -1,53 +1,20 @@
-import asyncio
+"""One reply from Phronesis: his instructions, the model's words as they stream, and the
+tools he uses along the way."""
+
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
 
-from phronesis import tools
-from phronesis.conversation import model as llm
-from phronesis.conversation import recall, summary
-from phronesis.conversation.persona import system_prompt
-from phronesis.conversation.speech import SpeechGate
-from phronesis.settings import settings
+from phronesis import llm, tools
+from phronesis.brain import memory, recall
+from phronesis.brain.persona import system_prompt
+from phronesis.brain.speech import SpeechGate
+from phronesis.llm import chain
 from phronesis.tools.garages import KAMPALA
 
-BUSY_RETRY_SECONDS = 1.5
 # He may act a few times in one reply (remember the car, then show his finding), but not forever.
 MAX_TOOL_ROUNDS = 4
-
-
-async def _one_round(messages: list[dict[str, Any]]) -> AsyncIterator[llm.Event]:
-    """One pass of the model, falling back to the next model only if it fails before saying anything.
-
-    Once text has gone out, a failure is raised instead: restarting on another
-    model would make him say the start of his reply twice. A busy model
-    (rate-limited) gets one more try after a short pause first, because free
-    models are often busy for only a moment.
-    """
-    models = [settings.model_name, *settings.fallback_models]
-    last_error: Exception | None = None
-    for model in models:
-        for attempt in range(2):
-            started = False
-            try:
-                async for event in llm.stream_turn(messages, model, tools.SCHEMAS):
-                    started = True
-                    yield event
-                return
-            except llm.ModelBusy as err:
-                if started:
-                    raise
-                # The main model's failure is the one worth reporting, not the last backup's.
-                last_error = last_error or err
-                if attempt == 0:
-                    await asyncio.sleep(BUSY_RETRY_SECONDS)
-            except llm.ModelError as err:
-                if started:
-                    raise
-                last_error = last_error or err
-                break
-    raise last_error or llm.ModelError("No model is configured")
 
 
 class Unbracketed:
@@ -92,7 +59,7 @@ async def reply(
                 car,
                 now,
                 # On stage, his private conversations with Noah stay private.
-                None if mode == "stage" else await summary.memories(user_id),
+                None if mode == "stage" else await memory.memories(user_id),
                 articles,
                 stage=mode == "stage",
             ),
@@ -105,7 +72,7 @@ async def reply(
     for _ in range(MAX_TOOL_ROUNDS):
         said = ""
         calls: list[llm.ToolCall] = []
-        async for kind, value in _one_round(messages):
+        async for kind, value in chain.turn(messages, tools.SCHEMAS):
             if kind == "text":
                 said += value
                 if words := gate.feed(spoken(value)):

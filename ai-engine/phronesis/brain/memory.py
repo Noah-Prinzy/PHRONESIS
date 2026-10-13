@@ -7,8 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from phronesis import db
-from phronesis.conversation import model as llm
-from phronesis.settings import settings
+from phronesis.llm import ModelError, chain, stream
 
 PROMPT = """Here is a conversation between a driver in Uganda and Phronesis, their car assistant. \
 Write a JSON object with two fields:
@@ -49,13 +48,14 @@ async def summarize(turns: list[dict[str, Any]]) -> dict[str, str] | None:
     if not text:
         return None
     messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}]
-    for name in [settings.model_name, *settings.fallback_models]:
+    # Each model in turn, until one writes something usable (not just one that answers).
+    for name in chain.models():
         out = ""
         try:
-            async for kind, value in llm.stream_turn(messages, name):
+            async for kind, value in stream.stream_turn(messages, name):
                 if kind == "text":
                     out += value
-        except llm.ModelError:
+        except ModelError:
             continue
         if result := parse(out):
             return result

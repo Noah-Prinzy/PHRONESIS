@@ -3,8 +3,8 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
-from phronesis import main
-from phronesis.main import app
+from phronesis import app as main
+from phronesis.app import app
 from phronesis.voice.stt import HearingError
 
 client = TestClient(app)

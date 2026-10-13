@@ -4,9 +4,10 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi.testclient import TestClient
 
-from phronesis.conversation import model as llm
-from phronesis.main import app
-from phronesis.settings import settings
+from phronesis.app import app
+from phronesis.config import settings
+from phronesis.llm import chain
+from phronesis.llm import stream as llm
 
 
 @pytest.fixture(autouse=True)
@@ -75,9 +76,7 @@ def test_rejects_an_empty_conversation() -> None:
 
 
 def test_retries_a_busy_model_once_before_falling_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    from phronesis.conversation import chat
-
-    monkeypatch.setattr(chat, "BUSY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(chain, "BUSY_RETRY_SECONDS", 0)
     calls: list[str] = []
 
     async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:

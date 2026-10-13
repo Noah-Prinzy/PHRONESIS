@@ -13,7 +13,7 @@ import time
 
 import httpx
 
-from phronesis.settings import settings
+from phronesis.config import settings
 
 API = "https://generativelanguage.googleapis.com/v1beta/models"
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
@@ -11,23 +11,30 @@ class Settings(BaseSettings):
     """One .env at the repo root serves every service; in Docker, compose supplies the values."""
 
     # The model_* fields clash with pydantic's reserved "model_" prefix unless it is released.
-    model_config = SettingsConfigDict(env_file=ROOT_ENV, extra="ignore", protected_namespaces=())
+    # An empty variable (compose passes "" for anything unset) keeps the default.
+    model_config = SettingsConfigDict(
+        env_file=ROOT_ENV, extra="ignore", protected_namespaces=(), env_ignore_empty=True
+    )
 
     engine_port: int = 8000
     database_url: str = ""
-    # The model is one setting, so it can move from an open model to a hosted one. A model may
-    # name its provider in front: "google:gemma-4-26b-a4b-it" is Gemma free from Google AI
-    # Studio (google_ai_api_key); a bare name ("google/gemma-4-31b-it") goes to model_provider.
-    model_provider: str = "openrouter"
-    model_name: str = "google/gemma-4-31b-it"
-    model_api_key: str = ""
-    # Tried in order when the main model fails before saying anything. Comma-separated in .env.
-    # Google's free Gemma comes last: on 12 October it took 7-34 s to start speaking (it can't
-    # be told not to reason first), allowed only a few turns a minute, and the 31B failed most
-    # requests. OpenRouter starts in about 1.3 s for ~$0.0003 a round. Google keeps him
-    # answering when OpenRouter is down or the credit has run out.
+    # The model he thinks with is one setting. A model may name its provider in front
+    # ("openrouter:google/gemma-4-31b-it"); a bare name goes to model_provider. Each provider
+    # has its own key (phronesis/llm/providers.py).
+    model_provider: str = "mistral"
+    model_name: str = "mistral-large-2512"
+    mistral_api_key: str = ""
+    # OpenRouter's key was MODEL_API_KEY when OpenRouter was the only provider; both names work.
+    openrouter_api_key: str = Field(
+        default="", validation_alias=AliasChoices("OPENROUTER_API_KEY", "MODEL_API_KEY")
+    )
+    # Tried in order when the one before fails before saying anything. Comma-separated in .env.
+    # Mistral Small covers Large being overloaded; Gemma on OpenRouter covers Mistral being down
+    # (it needs OpenRouter credit); Google's free Gemma comes last: on 12 October it took
+    # 7-34 s to start speaking and allowed only a few turns a minute.
     fallback_models: Annotated[list[str], NoDecode] = [
-        "google/gemma-4-26b-a4b-it",
+        "mistral-small-2603",
+        "openrouter:google/gemma-4-31b-it",
         "google:gemma-4-26b-a4b-it",
     ]
     # The longest reply he may write in one round. Without it OpenRouter reserves the

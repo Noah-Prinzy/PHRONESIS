@@ -1,5 +1,7 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, Literal
 from urllib.parse import unquote
 
@@ -7,16 +9,27 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from phronesis.conversation.chat import reply
-from phronesis.conversation.model import ModelError
-from phronesis.conversation.summary import summarize
+from phronesis.brain.memory import summarize
+from phronesis.brain.turn import reply
+from phronesis.config import settings
+from phronesis.knowledge import embeddings
+from phronesis.llm.providers import configured
+from phronesis.llm.stream import ModelError
 from phronesis.senses.observe import MIME_TYPES as SHOWABLE
 from phronesis.senses.observe import ObserveError, observe
-from phronesis.settings import settings
 from phronesis.voice.stt import HearingError, transcribe
 from phronesis.voice.tts import VoiceError, synthesize
 
-app = FastAPI(title="Phronesis AI engine")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Warm the search model in the background: the engine answers /health straight away.
+    warming = asyncio.create_task(embeddings.warm())
+    yield
+    warming.cancel()
+
+
+app = FastAPI(title="Phronesis AI engine", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -24,7 +37,7 @@ def health() -> dict[str, str | bool]:
     # The engine is the only service that talks to the model; report whether one is configured.
     return {
         "status": "ok",
-        "model_configured": bool(settings.model_name and settings.model_api_key),
+        "model_configured": configured(settings.model_name),
     }
 
 

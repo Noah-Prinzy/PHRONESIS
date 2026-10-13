@@ -15,10 +15,10 @@ from pathlib import Path
 import httpx
 import numpy as np
 import onnxruntime as ort
-from huggingface_hub import hf_hub_download
 import sentencepiece as spm
+from huggingface_hub import hf_hub_download
 
-from phronesis.settings import settings
+from phronesis.config import settings
 
 # The model's own prefixes: it embeds a question and a passage differently, for finding each other.
 QUERY = "task: search result | query: "
@@ -159,6 +159,17 @@ def _run(texts: list[str], is_query: bool) -> list[list[float]]:
         (vectors,) = session.run([output], {"input_ids": ids, "attention_mask": mask})
         out += _unit(vectors)
     return out
+
+
+async def warm() -> None:
+    """Load the local model ahead of the first question (about 3 s), so the first person to
+    describe a symptom doesn't wait for it. Hosted embedders need nothing."""
+    if settings.embedding_provider in ("gemini", "huggingface"):
+        return
+    try:
+        await embed(["warm up"], is_query=True)
+    except EmbeddingError as err:
+        print(f"embeddings: not warmed, {err}")
 
 
 async def embed(texts: list[str], is_query: bool = False) -> list[list[float]]:

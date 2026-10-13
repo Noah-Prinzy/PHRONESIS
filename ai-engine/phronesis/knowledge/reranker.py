@@ -16,7 +16,7 @@ import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
-from phronesis.settings import settings
+from phronesis.config import settings
 
 MAX_TOKENS = 256
 BATCH = 16

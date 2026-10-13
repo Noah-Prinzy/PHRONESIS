@@ -1,9 +1,9 @@
 import asyncio
 
-from phronesis.reranker import RerankError
-from phronesis.tools import knowledge
-from phronesis.tools.knowledge import (
-    _best,
+from phronesis.knowledge import search
+from phronesis.knowledge.reranker import RerankError
+from phronesis.knowledge.search import _best
+from phronesis.tools.cars import (
     _intro,
     _round,
     fuel_figures,
@@ -80,8 +80,8 @@ def test_reranker_puts_the_best_passage_first(monkeypatch) -> None:
     async def fake(question: str, texts: list[str]) -> list[float]:
         return [1.0 if "Rotten" in t else 0.0 for t in texts]
 
-    monkeypatch.setattr(knowledge.settings, "reranker_enabled", True)
-    monkeypatch.setattr(knowledge, "rerank", fake)
+    monkeypatch.setattr(search.settings, "reranker_enabled", True)
+    monkeypatch.setattr(search, "rerank", fake)
     out = asyncio.run(_best("exhaust smells like rotten eggs", ROWS, 2))
     assert [r["title"] for r in out] == ["Catalytic converter", "Exhaust system"]
 
@@ -90,21 +90,21 @@ def test_search_keeps_its_order_when_the_reranker_cant_run(monkeypatch) -> None:
     async def broken(question: str, texts: list[str]) -> list[float]:
         raise RerankError("offline")
 
-    monkeypatch.setattr(knowledge.settings, "reranker_enabled", True)
-    monkeypatch.setattr(knowledge, "rerank", broken)
+    monkeypatch.setattr(search.settings, "reranker_enabled", True)
+    monkeypatch.setattr(search, "rerank", broken)
     out = asyncio.run(_best("anything", ROWS, 2))
     assert [r["title"] for r in out] == ["Exhaust system", "Catalytic converter"]
 
 
 def test_notes_split_at_each_title_and_drop_comments() -> None:
-    from phronesis.knowledge_notes import parse
+    from phronesis.knowledge.notes import parse
 
     text = "<!-- not for him -->\n\n# One\nFirst.\n\n== A ==\nBody.\n\n# Two\nSecond.\n"
     assert parse(text) == [("One", "First.\n\n== A ==\nBody."), ("Two", "Second.")]
 
 
 def test_symptom_questions_are_searched_for_him_and_the_rest_are_not() -> None:
-    from phronesis.conversation.recall import worth_searching
+    from phronesis.brain.recall import worth_searching
 
     assert worth_searching("The engine knocks, and it gets louder when I accelerate.")
     assert worth_searching("why does my car pull to the left")

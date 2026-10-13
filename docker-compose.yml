@@ -28,13 +28,14 @@ services:
     build: ./ai-engine
     environment:
       DATABASE_URL: postgres://phronesis:phronesis@postgres:5432/phronesis
-      MODEL_PROVIDER: ${MODEL_PROVIDER:-openrouter}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-}
       MODEL_NAME: ${MODEL_NAME:-}
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-${MODEL_API_KEY:-}}
       FALLBACK_MODELS: ${FALLBACK_MODELS:-}
       # Hearing you and looking at what you show him (Gemini, straight from Google).
       GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
-      # EmbeddingGemma in the engine (the best search; fits 512 MB). See ai-engine/phronesis/settings.py.
+      # EmbeddingGemma in the engine (the best search; fits 512 MB). See ai-engine/phronesis/config.py.
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
       RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
     ports: ["8000:8000"]

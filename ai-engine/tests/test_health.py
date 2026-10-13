@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from phronesis.main import app
+from phronesis.app import app
 
 
 def test_health() -> None:

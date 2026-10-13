@@ -16,7 +16,8 @@ from typing import Any
 import asyncpg
 
 from phronesis import db
-from phronesis.tools import garages, knowledge
+from phronesis.knowledge import search
+from phronesis.tools import cars, garages
 
 # Which tools he reaches for shows up beside the requests in the server's log.
 log = logging.getLogger("uvicorn.error")
@@ -367,16 +368,16 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
         async with pool.acquire() as conn:
             if name == "car_prices":
                 year = args.get("year") if isinstance(args.get("year"), int) else None
-                return Outcome(await knowledge.car_prices(conn, str(args["model"]), year, ctx.now))
+                return Outcome(await cars.car_prices(conn, str(args["model"]), year, ctx.now))
             if name == "car_facts":
                 year = args.get("year") if isinstance(args.get("year"), int) else None
                 return Outcome(
-                    await knowledge.car_facts(conn, args.get("make"), str(args["model"]), year)
+                    await cars.car_facts(conn, args.get("make"), str(args["model"]), year)
                 )
             if name == "search_knowledge":
                 kind = args.get("kind") if args.get("kind") in ("part", "model", "manufacturing", "diagnosis") else None
-                return Outcome(await knowledge.search_knowledge(conn, str(args["question"]), kind))
-            return Outcome(await knowledge.part_knowledge(conn, str(args["topic"])))
+                return Outcome(await search.search_knowledge(conn, str(args["question"]), kind))
+            return Outcome(await cars.part_knowledge(conn, str(args["topic"])))
 
     if not ctx.user_id:
         return Outcome({"error": "They aren't signed in, so this can't be saved."})

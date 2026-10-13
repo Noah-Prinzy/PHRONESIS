@@ -7,7 +7,7 @@
       "runtimeArgs": [
         "-m",
         "uvicorn",
-        "phronesis.main:app",
+        "phronesis.app:app",
         "--app-dir",
         "ai-engine",
         "--reload",

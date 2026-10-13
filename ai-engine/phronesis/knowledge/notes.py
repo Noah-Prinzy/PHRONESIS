@@ -1,8 +1,8 @@
 """Loading our own notes (ai-engine/data/knowledge/*.md) into knowledge_doc, beside the
 Wikipedia articles. Run it, then the indexer:
 
-    python -m uv run python -m phronesis.knowledge_notes
-    python -m uv run python -m phronesis.knowledge_index
+    python -m uv run python -m phronesis.knowledge.notes
+    python -m uv run python -m phronesis.knowledge.index
 
 A note starts at a line "# Title"; everything up to the next one is its text. Comments
 (<!-- -->) are dropped. Editing a note and running both again re-embeds only that note.

@@ -1,24 +1,18 @@
-"""The one place that talks to the language model.
-
-Every provider here speaks the OpenAI-style chat-completions API, so changing
-provider or model is a setting, not a code change. A model may name its provider
-("google:gemma-4-26b-a4b-it"); one without a prefix uses MODEL_PROVIDER.
-"""
+"""One streamed turn of one model: his words as they're written, then any tools he wants run.
+Which model, and what happens when it fails, is phronesis.llm.chain's business."""
 
 import json
+import re
+import secrets
+import string
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import httpx
 
-from phronesis.settings import settings
-
-PROVIDERS = {
-    "openrouter": "https://openrouter.ai/api/v1",
-    # Google AI Studio: Gemma free of charge, with the key that already does his hearing.
-    "google": "https://generativelanguage.googleapis.com/v1beta/openai",
-}
+from phronesis.config import settings
+from phronesis.llm.providers import UnknownProvider, resolve
 
 
 class ModelError(Exception):
@@ -88,19 +82,24 @@ class Thoughtless:
         return held
 
 
-def provider_of(model: str) -> tuple[str, str, str]:
-    """(provider, its URL, the model's name there) for "provider:model" or a bare name."""
-    # "qwen/qwen3.8-27b:free" has a colon too, but no provider in front of it.
-    provider, _, name = model.partition(":") if model.split(":", 1)[0] in PROVIDERS else ("", "", model)
-    provider = provider or settings.model_provider
-    base = PROVIDERS.get(provider)
-    if base is None:
-        raise ModelError(f"Unknown model provider {provider!r}")
-    return provider, base, name
+# Mistral only takes tool-call ids of nine letters and digits, and a conversation can pass
+# from one provider to another between rounds, so every call gets an id of that shape.
+CALL_ID = re.compile(r"^[A-Za-z0-9]{9}$")
+ALPHABET = string.ascii_letters + string.digits
 
 
-def _key(provider: str) -> str:
-    return settings.google_ai_api_key if provider == "google" else settings.model_api_key
+def call_id(given: str) -> str:
+    return given if CALL_ID.match(given) else "".join(secrets.choice(ALPHABET) for _ in range(9))
+
+
+def _words(content: Any) -> str:
+    """The text of a delta's content: a string, or (Mistral's reasoning models) a list of
+    parts, of which only the "text" ones are his to say."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return ""
 
 
 async def stream_turn(
@@ -108,19 +107,21 @@ async def stream_turn(
 ) -> AsyncIterator[Event]:
     """Yield ("text", fragment) as the reply is written, and at the end ("tools", calls)
     if the model asked for tools to be run."""
-    provider, base, name = provider_of(model)
-    key = _key(provider)
-    if not key:
-        raise ModelError(f"No API key is set for {provider}")
+    try:
+        provider, name = resolve(model)
+    except UnknownProvider as err:
+        raise ModelError(str(err)) from err
+    if not provider.key:
+        raise ModelError(f"No API key is set for {provider.name}")
 
-    headers = {"Authorization": f"Bearer {key}", "X-Title": "Phronesis"}
+    headers = {"Authorization": f"Bearer {provider.key}", "X-Title": "Phronesis"}
     body: dict[str, Any] = {
         "model": name,
         "messages": messages,
         "stream": True,
         "max_tokens": settings.model_max_tokens,
     }
-    if provider == "openrouter":
+    if provider.name == "openrouter":
         # Models that reason keep it out of the reply; the app only ever gets what he says.
         body["reasoning"] = {"exclude": True}
     if tools:
@@ -130,7 +131,7 @@ async def stream_turn(
     calls: dict[int, dict[str, Any]] = {}
     unthought = Thoughtless()
 
-    url = f"{base}/chat/completions"
+    url = f"{provider.url}/chat/completions"
     async with (
         httpx.AsyncClient(timeout=timeout) as client,
         client.stream("POST", url, json=body, headers=headers) as res,
@@ -153,7 +154,7 @@ async def stream_turn(
             delta = choices[0].get("delta", {}) if choices else {}
             # Google marks its reasoning; none of it is his to say.
             thought = (delta.get("extra_content") or {}).get("google", {}).get("thought")
-            if delta.get("content") and not thought and (words := unthought(delta["content"])):
+            if not thought and (words := unthought(_words(delta.get("content")))):
                 yield ("text", words)
             for part in delta.get("tool_calls") or []:
                 call = calls.setdefault(
@@ -170,7 +171,7 @@ async def stream_turn(
         yield (
             "tools",
             [
-                ToolCall(c["id"] or f"call_{i}", c["name"], c["arguments"], c["extra"])
-                for i, c in sorted(calls.items())
+                ToolCall(call_id(c["id"]), c["name"], c["arguments"], c["extra"])
+                for _, c in sorted(calls.items())
             ],
         )

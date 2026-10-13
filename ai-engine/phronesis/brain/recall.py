@@ -7,7 +7,7 @@ for those questions, and the best passages go into his prompt; the tool stays fo
 import re
 
 from phronesis import db
-from phronesis.tools import knowledge
+from phronesis.knowledge import search
 
 # What a symptom or a how/why question sounds like.
 SYMPTOM = re.compile(
@@ -48,7 +48,7 @@ async def passages_for(text: str) -> str | None:
     try:
         pool = await db.pool()
         async with pool.acquire() as conn:
-            found = await knowledge.search_knowledge(conn, text, limit=HOW_MANY)
+            found = await search.search_knowledge(conn, text, limit=HOW_MANY)
     except Exception as err:  # noqa: BLE001 - no database or embedder must never stop a reply
         print(f"recall: skipped, {err}")
         return None

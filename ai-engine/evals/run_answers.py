@@ -4,6 +4,8 @@ records which tools he used and what search_knowledge gave him.
 
     python -m uv run python evals/run_answers.py              # all cases
     python -m uv run python evals/run_answers.py oil-light    # just these
+    python -m uv run python evals/run_answers.py --model openrouter:google/gemma-4-31b-it
+                                    # one model only, no fallbacks, to compare models
 
 For each question it checks:
   - searched:  for a symptom question, he searched the articles (not answered from memory)
@@ -11,6 +13,8 @@ For each question it checks:
   - grounded:  a cause he names (the case's `expect` words) is also in those articles, so the
                answer rests on the source rather than on his general knowledge
   - right:     he names a cause the published source gives (as in run_eval.py)
+  - manner:    at most one question, short (90 words), spoken (no markdown), as in run_eval.py
+It also times how long he takes to start speaking.
 Spec and price questions come from exact lookups, not articles: they are checked for the right
 tool instead. Writes a report to evals/results/.
 """
@@ -19,23 +23,27 @@ import asyncio
 import json
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 
-from phronesis.conversation import chat, recall
+from phronesis.brain import recall, turn
+from phronesis.config import settings
+
+MARKDOWN = re.compile(r"(\*\*|^#|^\s*[-*] |^\s*\d+\. )", re.MULTILINE)
 
 # Questions answered by an exact lookup, not by the articles: which tool should he call.
 LOOKUPS = {"fuel-premio": "car_facts", "engine-premio": "car_facts", "price-premio": "car_prices"}
 
 
-async def ask(question: str) -> tuple[str, list[dict]]:
+async def ask(question: str) -> tuple[str, list[dict], float | None]:
     """His spoken reply, and every lookup behind it: the tools he called, and the passages the
     engine searched for him before he spoke (recorded as a "prefetch" call)."""
     calls: list[dict] = []
-    real = chat.tools.run
+    real = turn.tools.run
     real_recall = recall.passages_for
 
     async def recording_recall(text: str):
@@ -49,16 +57,18 @@ async def ask(question: str) -> tuple[str, list[dict]]:
         calls.append({"tool": name, "arguments": arguments, "result": outcome.result})
         return outcome
 
-    chat.tools.run = recording
+    turn.tools.run = recording
     recall.passages_for = recording_recall
     try:
-        said = ""
-        async for event in chat.reply([{"role": "user", "content": question}], None):
+        said, first, started = "", None, time.perf_counter()
+        async for event in turn.reply([{"role": "user", "content": question}], None):
+            if event.get("delta") and first is None:
+                first = time.perf_counter() - started
             said += event.get("delta", "")
     finally:
-        chat.tools.run = real
+        turn.tools.run = real
         recall.passages_for = real_recall
-    return said.strip(), calls
+    return said.strip(), calls, first
 
 
 def sources(calls: list[dict]) -> tuple[list[str], str]:
@@ -77,13 +87,22 @@ def sources(calls: list[dict]) -> tuple[list[str], str]:
     return list(dict.fromkeys(titles)), " ".join(text)
 
 
+def manner(said: str) -> dict[str, bool]:
+    return {
+        "one_question": said.count("?") <= 1,
+        "short": len(said.split()) <= 90,
+        "spoken": not MARKDOWN.search(said),
+    }
+
+
 def judge(case: dict, said: str, calls: list[dict]) -> dict:
     names = [c["tool"] for c in calls]
     titles, passages = sources(calls)
     named = [p for p in case.get("expect", []) if re.search(p, said, re.IGNORECASE)]
     if case["id"] in LOOKUPS:
         want = LOOKUPS[case["id"]]
-        return {"kind": "lookup", "checks": {"right_tool": want in names}, "tools": names, "titles": []}
+        checks = {"right_tool": want in names, **manner(said)}
+        return {"kind": "lookup", "checks": checks, "tools": names, "titles": []}
     in_sources = [p for p in named if re.search(p, passages, re.IGNORECASE)]
     return {
         "kind": "article",
@@ -91,6 +110,7 @@ def judge(case: dict, said: str, calls: list[dict]) -> dict:
             "searched": "search_knowledge" in names or "prefetch" in names,
             "grounded": bool(in_sources),
             "right": bool(named),
+            **manner(said),
         },
         "tools": names,
         "titles": titles,
@@ -105,30 +125,40 @@ def mark(v: bool | None) -> str:
 async def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # the ✓ marks, on a Windows console
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
-    only = set(sys.argv[1:])
+    args = sys.argv[1:]
+    if "--model" in args:
+        at = args.index("--model")
+        settings.model_name, settings.fallback_models = args[at + 1], []
+        del args[at : at + 2]
+    only = set(args)
     if only:
         cases = [c for c in cases if c["id"] in only]
     rows = []
     for c in cases:
         try:
-            said, calls = await ask(c["ask"])
+            said, calls, first = await ask(c["ask"])
         except Exception as err:  # noqa: BLE001 - a busy model shouldn't end the whole run
-            said, calls = f"[error: {err}]", []
+            said, calls, first = f"[error: {err}]", [], None
         v = judge(c, said, calls)
-        rows.append({"id": c["id"], "ask": c["ask"], "said": said, **v})
-        print(f"{c['id']:<15} " + "  ".join(f"{k} {mark(x)}" for k, x in v["checks"].items()))
+        rows.append({"id": c["id"], "ask": c["ask"], "said": said, "first": first, **v})
+        took = f"{first:4.1f}s" if first is not None else "  — "
+        print(f"{c['id']:<15} {took}  " + "  ".join(f"{k} {mark(x)}" for k, x in v["checks"].items()))
 
     totals: dict[str, list[bool]] = {}
     for r in rows:
         for k, x in r["checks"].items():
             totals.setdefault(k, []).append(x)
     summary = "  ".join(f"{k}: {sum(x)}/{len(x)}" for k, x in totals.items())
+    starts = sorted(r["first"] for r in rows if r["first"] is not None)
+    if starts:
+        summary += f"  first word: median {starts[len(starts) // 2]:.1f}s, slowest {starts[-1]:.1f}s"
     print("\n" + summary)
 
     out = HERE / "results"
     out.mkdir(exist_ok=True)
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M")
-    lines = [f"# Answer check, {stamp}", "", summary, ""]
+    chain = ", then ".join([settings.model_name, *settings.fallback_models])
+    lines = [f"# Answer check, {stamp}", "", f"Model: {chain}", "", summary, ""]
     for r in rows:
         flags = " · ".join(f"{k} {mark(x)}" for k, x in r["checks"].items())
         lines += [
@@ -139,8 +169,9 @@ async def main() -> None:
             + (f" · **Read:** {', '.join(r['titles'])}" if r["titles"] else ""),
             "",
         ]
-    (out / f"answers-{stamp}.md").write_text("\n".join(lines), encoding="utf-8")
-    print(f"report: evals/results/answers-{stamp}.md")
+    name = f"answers-{stamp}-{re.sub(r'[^a-z0-9.]+', '-', settings.model_name.lower())}.md"
+    (out / name).write_text("\n".join(lines), encoding="utf-8")
+    print(f"report: evals/results/{name}")
 
 
 if __name__ == "__main__":

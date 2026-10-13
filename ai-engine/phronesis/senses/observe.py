@@ -8,8 +8,8 @@ description travels with your turn, and he answers as someone who has looked.
 
 from typing import Literal
 
-from phronesis.gemini import GeminiError, first_answer
-from phronesis.settings import settings
+from phronesis.config import settings
+from phronesis.senses.gemini import GeminiError, first_answer
 
 Kind = Literal["photo", "video", "sound"]
 

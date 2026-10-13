@@ -40,7 +40,7 @@ The `data-pipeline` service (live data refresh) is not part of `pnpm dev`; start
 **Or run services one by one** (Postgres still from Docker: `docker compose up postgres migrate`):
 
 ```bash
-uv --directory ai-engine run uvicorn phronesis.main:app --reload --port 8000
+uv --directory ai-engine run uvicorn phronesis.app:app --reload --port 8000
 pnpm dev:backend    # http://localhost:4000/health
 pnpm dev:web        # http://localhost:3001
 pnpm dev:mobile     # Expo; open in Expo Go or an emulator

@@ -2,8 +2,8 @@
 them by meaning. Only what changed is done again: a document whose hash moved, or whose
 passages were embedded by another model.
 
-    python -m uv run python -m phronesis.knowledge_index            # what's new or changed
-    python -m uv run python -m phronesis.knowledge_index --rebuild  # everything again
+    python -m uv run python -m phronesis.knowledge.index            # what's new or changed
+    python -m uv run python -m phronesis.knowledge.index --rebuild  # everything again
 """
 
 import asyncio
@@ -11,9 +11,9 @@ import sys
 
 import asyncpg
 
-from phronesis.chunking import chunk
 from phronesis.db import pool
-from phronesis.embeddings import EmbeddingError, document, embed, model_id, to_sql
+from phronesis.knowledge.chunking import chunk
+from phronesis.knowledge.embeddings import EmbeddingError, document, embed, model_id, to_sql
 
 
 async def stale_docs(conn: asyncpg.Connection, rebuild: bool) -> list[asyncpg.Record]:

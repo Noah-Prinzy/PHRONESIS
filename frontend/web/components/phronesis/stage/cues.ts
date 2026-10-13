@@ -25,9 +25,9 @@ const SCENES: Record<Scene, Cue[]> = {
       words: /\b(hear|hears|heard|hearing|listen\w*|microphone|mic|recording|flash-lite|speech recognition)\b/i,
     },
     {
-      show: { kind: "brain", label: "Thinking", sub: "Gemma 4 · 31B", position: [-1, 0.25, -0.4] },
+      show: { kind: "brain", label: "Thinking", sub: "Mistral Large 3", position: [-1, 0.25, -0.4] },
       // Not "think": "I think it's the pads" mustn't bring up his brain.
-      words: /\b(gemma(?! ?embed)|brain|think with|language model|my tools)\b/i,
+      words: /\b(mistral|gemma(?! ?embed)|brain|think with|language model|my tools)\b/i,
       from: "Hearing",
     },
     {
