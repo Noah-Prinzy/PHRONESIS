@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from phronesis import llm, tools
-from phronesis.brain import memory, recall
+from phronesis.brain import memory, recall, their_car
 from phronesis.brain.persona import system_prompt
 from phronesis.brain.speech import SpeechGate
 from phronesis.llm import chain
@@ -40,6 +40,13 @@ class Unbracketed:
         return "".join(out)
 
 
+def _same(named: dict[str, Any], car: dict[str, Any] | None) -> bool:
+    """Whether the car they named is the one already saved (a year they didn't say isn't news)."""
+    return bool(car) and str(car["model"]).lower() == named["model"].lower() and (
+        "year" not in named or car.get("year") == named["year"]
+    )
+
+
 async def reply(
     history: list[dict[str, str]], name: str | None, user_id: str | None = None, mode: str = "app"
 ) -> AsyncIterator[dict[str, Any]]:
@@ -49,6 +56,14 @@ async def reply(
     car_id, car = await tools.load_car(user_id)
     ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
     asked = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
+    # Their car, saved as soon as they name it (not on stage: the audience's cars aren't Noah's).
+    if mode == "app" and user_id and (named := await their_car.their_car(asked)) and not _same(named, car):
+        outcome = await tools.run("remember_car", json.dumps(named), ctx)
+        car = ctx.car
+        if outcome.card:
+            yield {"card": outcome.card}
+        if outcome.memo:
+            yield {"memo": outcome.memo}
     about_him = mode == "stage" and recall.about_himself(asked)
     articles = None if about_him else await recall.passages_for(asked)
     messages: list[dict[str, Any]] = [

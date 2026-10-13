@@ -14,6 +14,8 @@ from phronesis.llm import stream as llm
 def two_models(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "model_name", "main")
     monkeypatch.setattr(settings, "fallback_models", ["backup"])
+    # No model rests from one test into the next.
+    monkeypatch.setattr(chain, "resting", {})
 
 
 def fake_models(behaviour: dict[str, list[str] | Exception | tuple[list[str], Exception]]):
@@ -75,8 +77,32 @@ def test_rejects_an_empty_conversation() -> None:
     assert TestClient(app).post("/chat", json={"messages": []}).status_code == 422
 
 
-def test_retries_a_busy_model_once_before_falling_back(monkeypatch: pytest.MonkeyPatch) -> None:
+def ask(text: str = "Hi") -> str:
+    return TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": text}]}).text
+
+
+def test_a_busy_model_rests_and_the_next_answers_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chain, "resting", {})
+    calls: list[str] = []
+
+    async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:
+        calls.append(model)
+        if model == "main":
+            raise llm.ModelBusy("429")
+        yield ("text", "From the backup.")
+
+    monkeypatch.setattr(llm, "stream_turn", stream)
+    assert '"delta": "From the backup."' in ask()
+    assert calls == ["main", "backup"]  # no pause and retry of a rate-limited model
+    # While it rests, the main model isn't asked at all.
+    assert '"delta": "From the backup."' in ask()
+    assert calls == ["main", "backup", "backup"]
+
+
+def test_the_last_model_left_gets_a_second_try(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(chain, "BUSY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(chain, "resting", {})
+    monkeypatch.setattr(settings, "fallback_models", [])
     calls: list[str] = []
 
     async def stream(messages: list[dict], model: str, tools: list | None = None) -> AsyncIterator:
@@ -86,9 +112,13 @@ def test_retries_a_busy_model_once_before_falling_back(monkeypatch: pytest.Monke
         yield ("text", "Second try worked.")
 
     monkeypatch.setattr(llm, "stream_turn", stream)
-    res = TestClient(app).post("/chat", json={"messages": [{"role": "user", "content": "Hi"}]})
+    assert '"delta": "Second try worked."' in ask()
     assert calls == ["main", "main"]
-    assert '"delta": "Second try worked."' in res.text
+
+
+def test_when_every_model_rests_they_are_all_tried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chain, "resting", {"main": float("inf"), "backup": float("inf")})
+    assert chain.models() == ["main", "backup"]
 
 
 def test_runs_a_tool_then_carries_on(monkeypatch: pytest.MonkeyPatch) -> None:

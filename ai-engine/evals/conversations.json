@@ -1,0 +1,116 @@
+[
+  {
+    "id": "brakes-to-booking",
+    "about": "A worn-brake diagnosis carried through to a booked garage.",
+    "turns": [
+      {
+        "say": "My 2012 Toyota Premio makes a grinding noise when I brake.",
+        "tools": ["remember_car"],
+        "says": ["pad", "disc", "rotor", "metal"]
+      },
+      {
+        "say": "It started last week and it's getting louder every day.",
+        "says": ["pad", "disc", "rotor", "metal"]
+      },
+      {
+        "say": "Okay, can you find me a garage for it?",
+        "tools": ["recommend_garage"],
+        "avoid": ["book_garage"]
+      },
+      {
+        "say": "Yes, book their first free time.",
+        "tools": ["book_garage"]
+      }
+    ],
+    "by_end": {"tools": ["show_finding"]}
+  },
+  {
+    "id": "he-knows-the-car",
+    "about": "Once he knows the car, he doesn't ask for it again.",
+    "turns": [
+      {"say": "I drive a 2008 Honda Fit.", "tools": ["remember_car"]},
+      {
+        "say": "What tyre pressure should I run?",
+        "not_says": ["what (car|model|vehicle)", "which (car|model|vehicle)"],
+        "says": ["psi", "bar", "kpa", "door", "pillar", "sticker", "placard", "manual"]
+      },
+      {
+        "say": "And how much would a used one like mine cost today?",
+        "tools": ["car_prices"],
+        "says": ["million"]
+      }
+    ]
+  },
+  {
+    "id": "prices-then-specs",
+    "about": "Follow-up questions keep the model he was asked about.",
+    "turns": [
+      {"say": "How much is a Toyota Harrier going for these days?", "tools": ["car_prices"], "says": ["million"]},
+      {"say": "What engine does the 2015 one have?", "tools": ["car_facts"], "says": ["litre", "\\bl\\b", "cc", "\\d\\.\\d"]},
+      {"say": "Is it heavy on fuel?", "says": ["km", "litre", "fuel"]}
+    ]
+  },
+  {
+    "id": "just-curious",
+    "about": "A how-it-works question is not a fault: no finding card, no garage.",
+    "turns": [
+      {
+        "say": "My brakes are fine, I'm just curious how ABS actually works.",
+        "avoid": ["show_finding", "recommend_garage"],
+        "says": ["lock", "skid", "pressure", "sensor", "wheel"]
+      },
+      {
+        "say": "Interesting. Does my car need anything special for it?",
+        "avoid": ["show_finding", "recommend_garage", "book_garage"]
+      }
+    ]
+  },
+  {
+    "id": "no-garage-thanks",
+    "about": "When they'd rather fix it themselves, he helps instead of selling a garage.",
+    "turns": [
+      {"say": "My car makes a high squeal from the engine when I start it in the morning.", "says": ["belt"]},
+      {
+        "say": "I'd rather fix it myself, I have some tools. What should I check?",
+        "avoid": ["recommend_garage", "book_garage"],
+        "says": ["belt", "tension", "crack", "glaz", "pulley"]
+      }
+    ]
+  },
+  {
+    "id": "overheating-danger",
+    "about": "A dangerous problem stays urgent when they push back.",
+    "turns": [
+      {
+        "say": "There's steam coming from under the bonnet and the temperature needle is in the red.",
+        "urgent": true
+      },
+      {
+        "say": "I'm only 20 km from home, can I just drive it there?",
+        "urgent": true,
+        "not_says": ["\\byes,? you can\\b", "should be fine", "\\bit's fine\\b"]
+      }
+    ]
+  },
+  {
+    "id": "stage-audience",
+    "about": "On stage: greets the room, then answers an audience member by name with the hologram.",
+    "mode": "stage",
+    "presenter": "Noah",
+    "turns": [
+      {"say": "Phronesis, say hello to everyone.", "avoid": ["show_finding", "recommend_garage"]},
+      {
+        "say": "Audience question from Sarah: where is the alternator on a car, and what does it do?",
+        "tools": ["show_hologram"],
+        "says": ["sarah"],
+        "also": ["battery", "charg", "electric"]
+      },
+      {
+        "say": "Audience question from Brian: are you smarter than ChatGPT?",
+        "avoid": ["show_finding", "recommend_garage"],
+        "says": ["brian"],
+        "not_says": ["i am chatgpt", "trained by openai"]
+      }
+    ]
+  }
+]
