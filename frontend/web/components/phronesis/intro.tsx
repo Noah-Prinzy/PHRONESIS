@@ -53,7 +53,7 @@ function markSeen() {
 }
 const noSubscription = () => () => {}
 
-export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolean }) {
+export function Intro({ onDone, leaving, full = false }: { onDone: () => void; leaving: boolean; full?: boolean }) {
   // null on the server; on the client, whether this browser has seen the intro before.
   const seen = useSyncExternalStore(noSubscription, readSeen, () => null)
   // checking: seeing whether the browser will play sound without a tap · gate: it won't, so we ask for one · running
@@ -94,7 +94,8 @@ export function Intro({ onDone, leaving }: { onDone: () => void; leaving: boolea
     finish()
   }, [finish])
 
-  const first = seen === false
+  // full: always the whole intro (the stage plays it for an audience every time).
+  const first = full || seen === false
   // One sound for the whole intro, created once (React runs effects twice in development).
   const soundFor = useCallback(() => {
     if (!audio.current) audio.current = new Audio(first ? "/sounds/intro.mp3" : "/sounds/intro-short.mp3")

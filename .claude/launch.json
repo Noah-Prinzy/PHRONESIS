@@ -3,20 +3,39 @@
   "configurations": [
     {
       "name": "ai-engine",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "uv", "--directory", "ai-engine", "run", "uvicorn", "phronesis.main:app", "--reload", "--port", "8000"],
+      "runtimeExecutable": "ai-engine/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "phronesis.main:app",
+        "--app-dir",
+        "ai-engine",
+        "--reload",
+        "--reload-dir",
+        "ai-engine/phronesis",
+        "--port",
+        "8000"
+      ],
       "port": 8000
     },
     {
       "name": "backend",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@phronesis/backend", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@phronesis/backend",
+        "dev"
+      ],
       "port": 4000
     },
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@phronesis/web", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@phronesis/web",
+        "dev"
+      ],
       "port": 3001
     }
   ]

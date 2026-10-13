@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stage mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600&family=Raleway:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root { --em: #2fd39a; --em-soft: #7ff0c4; --ink: #e8fff6; --bg: #000000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: Raleway, sans-serif; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .label { position: absolute; transform: translate(-50%, 0); font-family: Oxanium, sans-serif; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--em-soft); white-space: nowrap; opacity: 0; transition: opacity .6s; text-shadow: 0 0 12px rgba(47,211,154,.6); }
+  .label small { display: block; text-align: center; font-size: 11px; letter-spacing: .1em; color: rgba(232,255,246,.55); margin-top: 3px; }
+  #caption { position: fixed; left: 0; right: 0; bottom: 120px; text-align: center; padding: 0 8vw; font-family: Oxanium, sans-serif; font-weight: 500; font-size: clamp(22px, 3.2vw, 44px); line-height: 1.25; min-height: 2.6em; }
+  #caption .w { opacity: 0; filter: blur(6px); display: inline-block; transition: opacity .35s, filter .35s; }
+  #caption .w.on { opacity: 1; filter: none; }
+  #voice { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 150px; opacity: 0; transition: opacity .4s; }
+  header { position: fixed; top: 24px; left: 32px; right: 32px; display: flex; justify-content: space-between; align-items: center; font-family: Oxanium, sans-serif; letter-spacing: .3em; font-size: 14px; opacity: 0; transition: opacity 1s; }
+  header .live { display: flex; gap: 8px; align-items: center; letter-spacing: .2em; font-size: 12px; color: rgba(232,255,246,.7); }
+  header .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--em); box-shadow: 0 0 10px var(--em); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #menu { position: fixed; right: 24px; bottom: 20px; display: flex; gap: 8px; opacity: 0; transition: opacity .6s; z-index: 5; }
+  #menu button, #start { font-family: Oxanium, sans-serif; text-transform: uppercase; letter-spacing: .14em; font-size: 12px; color: var(--ink); background: rgba(47,211,154,.08); border: 1px solid rgba(47,211,154,.45); padding: 9px 14px; cursor: pointer; }
+  #menu button:hover, #start:hover { background: rgba(47,211,154,.2); }
+  #gate { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--bg); z-index: 10; transition: opacity .5s; }
+  #gate p { color: rgba(232,255,246,.55); font-size: 14px; margin: 0; }
+  #start { font-size: 14px; padding: 14px 26px; }
+  /* The intro */
+  #intro { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+  #dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px 4px var(--em); transform: scale(0); }
+  #line { position: absolute; left: 50%; top: 50%; height: 2px; width: 0; margin-top: -1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, var(--em) 15%, #fff 50%, var(--em) 85%, transparent); box-shadow: 0 0 16px var(--em); }
+  #word { position: absolute; left: 0; right: 0; top: calc(50% - 82px); text-align: center; font-family: Oxanium, sans-serif; font-weight: 600; font-size: clamp(34px, 6vw, 84px); letter-spacing: .9em; opacity: 0; text-shadow: 0 0 30px rgba(47,211,154,.55); }
+  #tag { position: absolute; left: 0; right: 0; top: calc(50% + 26px); text-align: center; font-family: Oxanium, sans-serif; letter-spacing: .5em; font-size: 14px; color: var(--em-soft); opacity: 0; }
+  #hint { position: fixed; left: 0; right: 0; text-align: center; top: 28px; font-size: 12px; color: rgba(232,255,246,.4); z-index: 5; opacity: 0; transition: opacity .6s; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<header><span>PHRΦNESIS</span><span class="live"><i></i>LIVE</span></header>
+<p id="caption"></p>
+<canvas id="voice"></canvas>
+<div id="menu">
+  <button data-s="how">How I work</button>
+  <button data-s="built">What I'm built with</button>
+  <button data-s="car">Your car</button>
+</div>
+<p id="hint">Mockup · his voice is simulated · press a button to have him explain</p>
+<div id="intro"><div id="dot"></div><div id="line"></div><div id="word">PHRΦNESIS</div><div id="tag">LIVE · CO-PRESENTING</div></div>
+<div id="gate"><button id="start">Start the stage</button><p>Mockup of /demo: objects, voice line and intro</p></div>
+
+<script type="module">
+import * as THREE from "three"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js"
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js"
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+
+const EM = new THREE.Color("#2fd39a")
+
+// ---------- renderer ----------
+const canvas = document.getElementById("gl")
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setClearColor(0x000000, 1)
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
+camera.position.set(0, 0.6, 8)
+const composer = new EffectComposer(renderer)
+composer.addPass(new RenderPass(scene, camera))
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.3, 0.55)
+composer.addPass(bloom)
+composer.addPass(new OutputPass())
+window.dbg = { bloom, renderer, scene, composer }
+function resize() {
+  const w = innerWidth, h = innerHeight
+  renderer.setSize(w, h, false); composer.setSize(w, h)
+  camera.aspect = w / h; camera.position.z = Math.max(8, 4.4 / (Math.tan((19 * Math.PI) / 180) * camera.aspect)); camera.updateProjectionMatrix()
+  const v = document.getElementById("voice"); v.width = w * devicePixelRatio; v.height = 150 * devicePixelRatio
+}
+addEventListener("resize", resize); resize()
+
+// A faint floor grid, so the objects stand somewhere.
+const grid = new THREE.GridHelper(30, 60, EM, EM)
+grid.material.transparent = true; grid.material.opacity = 0.035; grid.position.y = -1.35
+scene.add(grid)
+
+// ---------- the hologram material ----------
+// Glowing edges (fresnel), scanlines running up, a flicker, a glitch now and then, and a
+// reveal: by a scan line rising (mode 0) or by noise, like it's materialising (mode 1).
+const VERT = /* glsl */`
+  uniform float uTime; uniform float uGlitch;
+  varying vec3 vN; varying vec3 vV; varying vec3 vW;
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    float g = uGlitch * step(0.92, fract(sin(floor(uTime * 14.0) * 12.9898) * 43758.5)) * sin(w.y * 40.0 + uTime * 60.0) * 0.012;
+    w.x += g;
+    vW = w.xyz;
+    vec4 mv = viewMatrix * w;
+    vN = normalize(normalMatrix * normal);
+    vV = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }`
+const FRAG = /* glsl */`
+  uniform float uTime; uniform float uReveal; uniform float uMode; uniform float uBottom; uniform float uTop;
+  uniform float uOpacity; uniform vec3 uColor;
+  varying vec3 vN; varying vec3 vV; varying vec3 vW;
+  float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float noise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  void main() {
+    float h = clamp((vW.y - uBottom) / max(0.001, uTop - uBottom), 0.0, 1.0);
+    float k = uMode < 0.5 ? h : noise(vW * 3.5) * 0.85 + h * 0.15;
+    float r = uReveal * 1.1;
+    if (k > r) discard;
+    float edge = 1.0 - smoothstep(0.0, 0.06, r - k);
+    float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+    float stripes = pow(fract(vW.y * 18.0 - uTime * 0.7), 3.0);
+    float flicker = 0.92 + 0.08 * sin(uTime * 23.0) * sin(uTime * 7.0);
+    vec3 key = normalize(vec3(-0.4, 0.8, 0.6));
+    vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+    float lit = 0.12 + 0.28 * max(dot(n, key), 0.0);
+    float a = (lit + fres * 0.45 + stripes * 0.06) * flicker;
+    vec3 c = uColor * a + vec3(1.0) * edge * 1.4 * step(uReveal, 0.999);
+    gl_FragColor = vec4(c * uOpacity, 1.0);
+  }`
+
+const clock = new THREE.Clock()
+const time = { value: 0 }
+
+function holoUniforms() {
+  return { uTime: time, uReveal: { value: 0 }, uMode: { value: 0 }, uBottom: { value: -1 }, uTop: { value: 1 },
+           uOpacity: { value: 1 }, uColor: { value: EM.clone() }, uGlitch: { value: 1 } }
+}
+function holoMaterial(u) {
+  return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, transparent: true,
+    depthWrite: false, depthFunc: THREE.LessEqualDepth, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+}
+// Drawn first, invisibly: it fills the depth buffer so the hologram only shows its nearest surface.
+// Pushed back a touch, so the hologram's own surface (and its glitches) are never hidden by it.
+const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })
+
+// ---------- the objects, made in code for the mockup ----------
+function brain() {
+  const parts = []
+  for (const side of [-1, 1]) {
+    const g = new THREE.SphereGeometry(0.62, 96, 64, side < 0 ? 0 : Math.PI, Math.PI)
+    const p = g.attributes.position, v = new THREE.Vector3()
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize()
+      const fold = Math.sin(v.x * 13 + Math.sin(v.y * 9) * 2.2) * Math.sin(v.y * 11 + v.z * 7) * 0.05
+      v.multiplyScalar(0.62 + fold)
+      v.set(v.x * 1.0, v.y * 0.82, v.z * 1.22)
+      p.setXYZ(i, v.x, v.y, v.z)
+    }
+    g.computeVertexNormals(); g.translate(0, 0, 0)
+    const m = g.clone(); m.rotateY(Math.PI / 2); m.translate(side * 0.05, 0, 0)
+    parts.push(m)
+  }
+  const stem = new THREE.CylinderGeometry(0.1, 0.06, 0.45, 20); stem.translate(0, -0.6, -0.2); stem.rotateX(0.3)
+  parts.push(stem)
+  return { geos: parts }
+}
+function mic() {
+  const head = new THREE.SphereGeometry(0.3, 40, 24); head.translate(0, 0.62, 0)
+  const body = new THREE.CylinderGeometry(0.2, 0.15, 0.62, 32); body.translate(0, 0.06, 0)
+  const ring = new THREE.TorusGeometry(0.21, 0.025, 8, 40); ring.rotateX(Math.PI / 2); ring.translate(0, 0.37, 0)
+  const holder = new THREE.TorusGeometry(0.42, 0.022, 8, 48, Math.PI); holder.rotateZ(Math.PI); holder.translate(0, 0.42, 0)
+  const stem = new THREE.CylinderGeometry(0.025, 0.025, 0.9, 10); stem.translate(0, -0.45, 0)
+  const base = new THREE.CylinderGeometry(0.42, 0.46, 0.06, 40); base.translate(0, -0.92, 0)
+  const grille = new THREE.WireframeGeometry(new THREE.SphereGeometry(0.31, 12, 8).translate(0, 0.62, 0))
+  return { geos: [head, body, ring, holder, stem, base], lines: [grille] }
+}
+function library() {
+  const geos = []
+  const heights = [0.95, 1.1, 0.85, 1.2, 1.0, 0.9]
+  let x = -0.62
+  heights.forEach((h, i) => {
+    const w = 0.16 + (i % 2) * 0.04
+    const b = new THREE.BoxGeometry(w, h, 0.62)
+    if (i === heights.length - 1) { b.translate(0, h / 2, 0); b.rotateZ(-0.35); b.translate(x + 0.15, -0.75, 0) }
+    else b.translate(x + w / 2, -0.75 + h / 2, 0)
+    geos.push(b); x += w + 0.03
+  })
+  const shelf = new THREE.BoxGeometry(1.7, 0.06, 0.75); shelf.translate(0, -0.8, 0)
+  geos.push(shelf)
+  // A passage lifting out of the books.
+  const page = new THREE.PlaneGeometry(0.5, 0.34); page.rotateY(-0.3); page.translate(0.25, 0.75, 0.2)
+  geos.push(page)
+  return { geos }
+}
+function speaker() {
+  const box = new THREE.BoxGeometry(0.95, 1.35, 0.55); box.translate(0, -0.2, 0)
+  const cone = new THREE.CylinderGeometry(0.34, 0.1, 0.18, 40, 1, true); cone.rotateX(Math.PI / 2); cone.translate(0, -0.42, 0.33)
+  const tweet = new THREE.CylinderGeometry(0.12, 0.05, 0.1, 32, 1, true); tweet.rotateX(Math.PI / 2); tweet.translate(0, 0.22, 0.3)
+  const waves = [1, 2, 3].map((i) => new THREE.TorusGeometry(0.3 + i * 0.2, 0.012, 6, 64, Math.PI * 0.6).rotateZ(-Math.PI * 0.3).rotateY(Math.PI / 2).translate(0, -0.42, 0.45 + i * 0.12))
+  return { geos: [box, cone, tweet], waves }
+}
+function laptop() {
+  const base = new THREE.BoxGeometry(1.3, 0.05, 0.85); base.translate(0, -0.6, 0)
+  const screen = new THREE.BoxGeometry(1.3, 0.85, 0.03); screen.translate(0, 0.425, 0); screen.rotateX(-0.22); screen.translate(0, -0.6, -0.42)
+  const lines = []
+  for (let i = 0; i < 6; i++) {
+    const w = 0.3 + ((i * 37) % 5) * 0.12
+    const l = new THREE.PlaneGeometry(w, 0.035); l.translate(-0.45 + w / 2 + (i % 3) * 0.08, 0.68 - i * 0.11, 0.02); l.rotateX(-0.22); l.translate(0, -0.6, -0.42)
+    lines.push(l)
+  }
+  return { geos: [base, screen, ...lines] }
+}
+function server() {
+  const rack = new THREE.BoxGeometry(0.8, 1.5, 0.6); rack.translate(0, -0.15, 0)
+  const geos = [rack]
+  for (let i = 0; i < 5; i++) { const s = new THREE.BoxGeometry(0.66, 0.16, 0.05); s.translate(0, 0.38 - i * 0.26, 0.31); geos.push(s) }
+  return { geos }
+}
+function gear() {
+  const s = new THREE.Shape(), teeth = 12
+  for (let i = 0; i <= teeth * 4; i++) {
+    const a = (i / (teeth * 4)) * Math.PI * 2, r = (i % 4 < 2) ? 0.62 : 0.5
+    i === 0 ? s.moveTo(Math.cos(a) * r, Math.sin(a) * r) : s.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+  }
+  const hole = new THREE.Path(); hole.absarc(0, 0, 0.2, 0, Math.PI * 2, true); s.holes.push(hole)
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false, curveSegments: 24 }); g.translate(0, 0, -0.1)
+  const small = g.clone(); small.scale(0.55, 0.55, 1); small.translate(0.72, 0.62, -0.05)
+  return { geos: [g, small], spin: true }
+}
+function database() {
+  const geos = []
+  for (let i = 0; i < 3; i++) {
+    const c = new THREE.CylinderGeometry(0.55, 0.55, 0.32, 48); c.translate(0, -0.45 + i * 0.42, 0); geos.push(c)
+  }
+  return { geos }
+}
+function chart() {
+  const geos = []
+  const hs = [0.4, 0.7, 0.55, 1.0, 1.25]
+  hs.forEach((h, i) => { const b = new THREE.BoxGeometry(0.18, h, 0.18); b.translate(-0.5 + i * 0.25, -0.8 + h / 2, 0); geos.push(b) })
+  const axis = new THREE.BoxGeometry(1.4, 0.02, 0.3); axis.translate(0.0, -0.8, 0); geos.push(axis)
+  return { geos }
+}
+
+const MAKERS = { brain, mic, library, speaker, laptop, server, gear, database, chart }
+
+// ---------- placing an object on stage ----------
+const live = []           // objects on stage
+const links = []          // lines of light between them
+const labelBox = document.getElementById("labels")
+
+function makeObject(spec) {
+  const u = holoUniforms()
+  u.uMode.value = Math.random() < 0.5 ? 0 : 1
+  // A generated car is dense: many layers of glass add up, so it glows less per layer.
+  if (spec.kind === "car") { u.uGlitch.value = 0; u.uColor.value.multiplyScalar(0.7) }
+  const group = new THREE.Group()
+  const made = spec.kind === "car" ? spec.made : MAKERS[spec.kind]()
+  const mat = holoMaterial(u)
+  const solid = made.geos.length > 1 ? mergeGeometries(made.geos.map((g) => g.index ? g.toNonIndexed() : g), false) : made.geos[0]
+  const mesh = new THREE.Mesh(solid, mat)
+  const mask = new THREE.Mesh(solid, depthOnly)
+  mask.renderOrder = -1; mesh.renderOrder = 1
+  group.add(mask, mesh)
+  // Its outline, traced in like a pen stroke as it appears.
+  const edgeMat = new THREE.LineBasicMaterial({ color: EM, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, depthFunc: THREE.LessEqualDepth })
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(solid, spec.kind === "car" ? 20 : 25), edgeMat)
+  group.add(edges)
+  const extras = []
+  for (const l of made.lines ?? []) { const ls = new THREE.LineSegments(l, edgeMat); group.add(ls); extras.push(ls) }
+  const waves = (made.waves ?? []).map((g) => { const m = new THREE.Mesh(g, holoMaterial({ ...holoUniforms(), uReveal: { value: 1 }, uOpacity: { value: 0 } })); group.add(m); return m })
+  const s = spec.scale ?? 1
+  group.scale.setScalar(s)
+  group.position.set(...spec.pos)
+  group.rotation.y = (Math.random() - 0.5) * 0.6
+  scene.add(group)
+
+  const el = document.createElement("div")
+  el.className = "label"
+  el.innerHTML = `${spec.label}${spec.sub ? `<small>${spec.sub}</small>` : ""}`
+  labelBox.appendChild(el)
+
+  const obj = { spec, group, mesh, mask, edges, u, edgeMat, waves, el, born: clock.elapsedTime, dying: null, spin: made.spin, seed: Math.random() * 10,
+                edgeCount: edges.geometry.attributes.position?.count ?? 0 }
+  edges.geometry.setDrawRange(0, 0)
+  live.push(obj)
+  return obj
+}
+
+function link(a, b) {
+  const pts = 80, curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3())
+  const geo = new THREE.BufferGeometry().setFromPoints(new Array(pts).fill(0).map(() => new THREE.Vector3()))
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: EM, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }))
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }))
+  scene.add(line, spark)
+  const l = { a, b, curve, line, spark, pts, born: clock.elapsedTime, dying: null }
+  links.push(l)
+}
+
+function clearStage() {
+  for (const o of live) if (o.dying === null) o.dying = clock.elapsedTime
+  for (const l of links) if (l.dying === null) l.dying = clock.elapsedTime
+}
+
+// ---------- the car, from its real hologram shape ----------
+let carGeo = null
+new GLTFLoader().load("/cars/toyota-premio-second-generation-t260.glb", (gltf) => {
+  // The shape files store positions as small integers (KHR_mesh_quantization): make them plain floats.
+  let mesh = null
+  gltf.scene.updateMatrixWorld(true)
+  gltf.scene.traverse((o) => { if (!mesh && o.isMesh) mesh = o })
+  const pos = mesh.geometry.attributes.position, t = new THREE.Vector3(), f = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) { t.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); f.set([t.x, t.y, t.z], i * 3) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.BufferAttribute(f, 3))
+  if (mesh.geometry.index) g.setIndex(Array.from(mesh.geometry.index.array))
+  g.computeVertexNormals()
+  g.computeBoundingBox()
+  const box = g.boundingBox, size = new THREE.Vector3(), c = new THREE.Vector3()
+  box.getSize(size); box.getCenter(c)
+  g.translate(-c.x, -c.y, -c.z)
+  const s = 3.6 / Math.max(size.x, size.z)
+  g.scale(s, s, s)
+  carGeo = g
+})
+
+// ---------- what he says, and what appears ----------
+const SCRIPTS = {
+  greet: [{ say: "Good evening, everyone. I'm Phronesis, and tonight I'm co-presenting." }],
+  how: [
+    { say: "Ask me something, and first I hear you.", show: { kind: "mic", label: "Hearing", sub: "your voice · Gemini Flash-Lite", pos: [-3, -0.1, 0] } },
+    { say: "Then Gemma 4 thinks. That's my brain, and it can reach for tools while it talks.", show: { kind: "brain", label: "Thinking", sub: "Gemma 4 · 31B", pos: [-1, 0.25, -0.4] }, from: 0 },
+    { say: "For a symptom, I search my library first: two thousand passages, by meaning and by words.", show: { kind: "library", label: "Knowledge", sub: "EmbeddingGemma · pgvector", pos: [1, -0.05, -0.2] }, from: 1 },
+    { say: "And then I speak, sentence by sentence, while I'm still thinking.", show: { kind: "speaker", label: "Speaking", sub: "Andrew neural voice", pos: [3, 0, 0], scale: 0.9 }, from: 1 },
+  ],
+  built: [
+    { say: "I'm built from five parts. The screens you see are Next.js and React.", show: { kind: "laptop", label: "Screens", sub: "Next.js · React · three.js", pos: [-3.4, -0.1, 0], scale: 0.8 } },
+    { say: "Behind them, a TypeScript backend on Hono signs you in and keeps your conversations.", show: { kind: "server", label: "Backend", sub: "Hono · TypeScript", pos: [-1.7, 0, -0.3], scale: 0.75 }, from: 0 },
+    { say: "My brain lives in a Python engine, on FastAPI.", show: { kind: "gear", label: "AI engine", sub: "Python · FastAPI", pos: [0, 0.05, -0.4], scale: 0.8 }, from: 1 },
+    { say: "Everything I know is kept in Postgres, with pgvector for searching by meaning.", show: { kind: "database", label: "Memory", sub: "PostgreSQL · pgvector", pos: [1.7, 0, -0.3], scale: 0.8 }, from: 2 },
+    { say: "And R does the data work: prices from Jiji, car specs, and the tests that grade me.", show: { kind: "chart", label: "Data", sub: "R", pos: [3.4, 0, 0], scale: 0.8 }, from: 3 },
+  ],
+  car: [
+    { say: "And this is a Toyota Premio, the way I see it.", show: { kind: "car", label: "Toyota Premio", sub: "T260 · made from photos by TRELLIS.2", pos: [0, -0.3, 0], scale: 1.5 } },
+    { say: "Tell me about a noise, and I'll light up exactly where it's coming from." },
+  ],
+}
+
+// ---------- his voice, simulated for the mockup ----------
+const captionEl = document.getElementById("caption")
+let speaking = false, runToken = 0
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function play(name) {
+  const token = ++runToken
+  clearStage()
+  const shown = []
+  for (const step of SCRIPTS[name]) {
+    if (token !== runToken) return
+    if (step.show) {
+      const spec = step.show.kind === "car" ? (carGeo ? { ...step.show, made: { geos: [carGeo] } } : null) : step.show
+      if (spec) {
+        const o = makeObject(spec)
+        if (step.from !== undefined && shown[step.from]) link(shown[step.from], o)
+        shown.push(o)
+      }
+    }
+    const words = step.say.split(" ")
+    captionEl.innerHTML = words.map((w) => `<span class="w">${w}</span>`).join(" ")
+    const ms = Math.max(2400, words.length * 330)
+    speaking = true
+    captionEl.querySelectorAll(".w").forEach((el, i) => setTimeout(() => el.classList.add("on"), (i / words.length) * ms * 0.9))
+    await sleep(ms)
+    speaking = false
+    await sleep(650)
+  }
+}
+
+document.querySelectorAll("#menu button").forEach((b) => b.addEventListener("click", () => play(b.dataset.s)))
+
+// ---------- the voice line, as in the app: a horizon that lifts with his voice ----------
+const vc = document.getElementById("voice"), vx = vc.getContext("2d")
+let level = 0
+function drawVoice(t) {
+  const W = vc.width, H = vc.height, base = H - 34 * devicePixelRatio
+  const target = speaking ? 0.45 + 0.35 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 3.7 + 1)) : 0.04
+  level += (target - level) * 0.15
+  vx.clearRect(0, 0, W, H)
+  vx.lineWidth = 2 * devicePixelRatio
+  vx.shadowColor = "#2fd39a"; vx.shadowBlur = 18 * devicePixelRatio
+  const grad = vx.createLinearGradient(0, 0, W, 0)
+  grad.addColorStop(0, "rgba(47,211,154,0)"); grad.addColorStop(0.15, "rgba(47,211,154,.9)"); grad.addColorStop(0.5, "#eafff6"); grad.addColorStop(0.85, "rgba(47,211,154,.9)"); grad.addColorStop(1, "rgba(47,211,154,0)")
+  vx.strokeStyle = grad
+  vx.beginPath()
+  for (let i = 0; i <= 200; i++) {
+    const x = i / 200
+    const lift = Math.exp(-Math.pow((x - 0.5) / 0.22, 2)) * (0.75 + 0.25 * Math.sin(x * 30 - t * 6))
+    const y = base - lift * level * (H - 50 * devicePixelRatio)
+    i ? vx.lineTo(x * W, y) : vx.moveTo(x * W, y)
+  }
+  vx.stroke()
+}
+
+// ---------- every frame ----------
+const ENTER = 1.8, LEAVE = 0.7
+const tmp = new THREE.Vector3(), box = new THREE.Box3()
+function frame() {
+  requestAnimationFrame(frame)
+  const t = clock.getElapsedTime()
+  time.value = t
+  camera.position.x = Math.sin(t * 0.08) * 0.6
+  camera.lookAt(0, -0.55, 0)
+
+  for (let i = live.length - 1; i >= 0; i--) {
+    const o = live[i]
+    const age = t - o.born
+    const p = Math.min(1, age / ENTER)
+    o.u.uReveal.value = THREE.MathUtils.smootherstep(p, 0, 1)
+    o.edges.geometry.setDrawRange(0, Math.floor(o.edgeCount * Math.min(1, p * 1.6) / 2) * 2)
+    o.group.position.y = o.spec.pos[1] + Math.sin(t * 0.9 + o.seed) * 0.06
+    o.group.rotation.y += o.spin ? 0.006 : 0.0025
+    if (o.spin) o.mesh.rotation.z = t * 0.4
+    box.setFromObject(o.mesh)
+    o.u.uBottom.value = box.min.y; o.u.uTop.value = box.max.y
+    let fade = 1
+    if (o.dying !== null) {
+      fade = 1 - (t - o.dying) / LEAVE
+      if (fade <= 0) { scene.remove(o.group); o.el.remove(); live.splice(i, 1); continue }
+    }
+    o.u.uOpacity.value = fade
+    // Solid only once it has mostly formed, and not while it fades away.
+    o.mask.visible = p > 0.85 && fade > 0.5
+    o.edgeMat.opacity = (o.spec.kind === "car" ? 0.35 : 0.7) * fade
+    o.waves.forEach((w, k) => { const ph = (t * 0.8 + k / 3) % 1; w.material.uniforms.uOpacity.value = (speaking ? 1 : 0.25) * (1 - ph) * fade; w.scale.setScalar(0.8 + ph * 0.5) })
+    // The label sits under the object.
+    tmp.set(o.group.position.x, box.min.y, o.group.position.z).project(camera)
+    o.el.style.left = `${(tmp.x * 0.5 + 0.5) * innerWidth}px`
+    o.el.style.top = `${(-tmp.y * 0.5 + 0.5) * innerHeight + 14}px`
+    o.el.style.opacity = p > 0.6 ? fade : 0
+  }
+
+  for (let i = links.length - 1; i >= 0; i--) {
+    const l = links[i]
+    const a = l.a.group.position, b = l.b.group.position
+    l.curve.v0.copy(a); l.curve.v2.copy(b); l.curve.v1.copy(a).add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 0.9, 0.4))
+    const pts = l.curve.getPoints(l.pts - 1)
+    l.line.geometry.setFromPoints(pts)
+    const p = Math.min(1, (t - l.born) / 0.9)
+    l.line.geometry.setDrawRange(0, Math.floor(l.pts * p))
+    l.spark.position.copy(l.curve.getPoint((t * 0.5) % 1))
+    let fade = 1
+    if (l.dying !== null) { fade = 1 - (t - l.dying) / LEAVE; if (fade <= 0) { scene.remove(l.line, l.spark); links.splice(i, 1); continue } }
+    l.line.material.opacity = 0.65 * fade
+    l.spark.visible = p >= 1 && fade > 0.2
+  }
+
+  drawVoice(t)
+  composer.render()
+}
+frame()
+
+// ---------- the intro, after "Start the stage" ----------
+const $ = (id) => document.getElementById(id)
+function anim(el, frames, ms, easing = "cubic-bezier(.2,.7,.2,1)") { return el.animate(frames, { duration: ms, easing, fill: "forwards" }).finished }
+$("start").addEventListener("click", async () => {
+  $("gate").style.opacity = 0
+  setTimeout(() => $("gate").remove(), 500)
+  // A point of light...
+  await anim($("dot"), [{ transform: "scale(0)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], 700)
+  // ...draws his horizon across the room...
+  $("dot").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, fill: "forwards" })
+  await anim($("line"), [{ width: "0px" }, { width: "100vw" }], 1100)
+  // ...and his name resolves out of it.
+  anim($("word"), [{ opacity: 0, letterSpacing: ".9em", filter: "blur(12px)" }, { opacity: 1, letterSpacing: ".32em", filter: "blur(0)" }], 1300)
+  await sleep(700)
+  await anim($("tag"), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 700)
+  await sleep(1200)
+  anim($("word"), [{ opacity: 1 }, { opacity: 0, filter: "blur(10px)" }], 600)
+  anim($("tag"), [{ opacity: 1 }, { opacity: 0 }], 400)
+  await sleep(350)
+  // The horizon drops to the bottom and becomes his voice line.
+  await anim($("line"), [{ top: "50%" }, { top: `calc(100% - 34px)` }], 900, "cubic-bezier(.6,0,.3,1)")
+  $("voice").style.opacity = 1
+  $("line").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: "forwards" })
+  document.querySelector("header").style.opacity = 1
+  await play("greet")
+  $("menu").style.opacity = 1; $("hint").style.opacity = 1
+})
+</script>
+</body>
+</html>

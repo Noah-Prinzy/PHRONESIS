@@ -259,6 +259,25 @@ export const en = {
     today: 'Today',
     yesterday: 'Yesterday',
   },
+  /** The stage (/demo): Phronesis co-presenting in front of an audience. */
+  stage: {
+    begin: 'Start the stage',
+    beginHint: 'Opens the microphone and wakes his engine. Say “Phronesis…”, or use the clicker: forward to talk, back to stop him, B to dim.',
+    signIn: 'Sign in on this browser first: the stage talks through your account.',
+    warming: 'Waking his engine…',
+    cold: 'His engine isn’t answering',
+    waiting: 'Say “Phronesis…”',
+    clickerOnly: 'Click forward to talk',
+    hearing: 'Listening',
+    thinking: 'Thinking',
+    speaking: 'Speaking',
+    dimmed: 'Dimmed',
+    type: 'Type a question',
+    /** As the intro hands over to him. */
+    hello: 'Hi everyone. I’m Phronesis.',
+    /** Nothing came back in time: he covers rather than going quiet. */
+    stalled: 'Sorry, my connection just dropped. Ask me that again?',
+  },
 } as const
 
 export type Copy = typeof en

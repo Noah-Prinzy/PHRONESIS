@@ -96,12 +96,18 @@ export function createApi(baseUrl: string, fetchImpl: Fetch = fetch) {
     },
 
     /** Yield his reply as it comes: words, cards, notes. Throws ReplyInterrupted if it ends early. */
-    async *chat(messages: Turn[], name: string | undefined, signal?: AbortSignal): AsyncGenerator<ReplyEvent> {
+    async *chat(
+      messages: Turn[],
+      name: string | undefined,
+      signal?: AbortSignal,
+      // "stage": he's co-presenting on stage (the /demo page); "app" otherwise.
+      mode: 'app' | 'stage' = 'app'
+    ): AsyncGenerator<ReplyEvent> {
       const res = await request(`${baseUrl}/chat`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // Only what the model reads: the apps' display fields stay behind.
-        body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), name }),
+        body: JSON.stringify({ messages: messages.map(({ role, content }) => ({ role, content })), name, mode }),
         signal,
       })
       if (!res.ok || !res.body) throw new ReplyInterrupted(`Backend answered ${res.status}`)
