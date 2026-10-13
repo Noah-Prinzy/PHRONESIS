@@ -39,6 +39,8 @@ class ChatRequest(BaseModel):
     name: str | None = Field(default=None, max_length=60)
     # Set by the backend from the signed-in session; the engine is never reached directly.
     user_id: str | None = Field(default=None, max_length=100)
+    # "stage": he's co-presenting with Noah in front of an audience (the /demo page).
+    mode: Literal["app", "stage"] = "app"
 
 
 def sse(payload: dict[str, Any] | str) -> str:
@@ -58,7 +60,7 @@ async def chat(req: ChatRequest) -> StreamingResponse:
 
     async def events() -> AsyncIterator[str]:
         try:
-            async for event in reply(history, req.name, req.user_id):
+            async for event in reply(history, req.name, req.user_id, req.mode):
                 yield sse(event)
         except ModelError as err:
             yield sse({"error": str(err)})

@@ -15,15 +15,25 @@ class Settings(BaseSettings):
 
     engine_port: int = 8000
     database_url: str = ""
-    # The model is one setting, so it can move from an open model to a hosted one.
+    # The model is one setting, so it can move from an open model to a hosted one. A model may
+    # name its provider in front: "google:gemma-4-26b-a4b-it" is Gemma free from Google AI
+    # Studio (google_ai_api_key); a bare name ("google/gemma-4-31b-it") goes to model_provider.
     model_provider: str = "openrouter"
-    model_name: str = ""
+    model_name: str = "google/gemma-4-31b-it"
     model_api_key: str = ""
     # Tried in order when the main model fails before saying anything. Comma-separated in .env.
+    # Google's free Gemma comes last: on 12 October it took 7-34 s to start speaking (it can't
+    # be told not to reason first), allowed only a few turns a minute, and the 31B failed most
+    # requests. OpenRouter starts in about 1.3 s for ~$0.0003 a round. Google keeps him
+    # answering when OpenRouter is down or the credit has run out.
     fallback_models: Annotated[list[str], NoDecode] = [
         "google/gemma-4-26b-a4b-it",
-        "qwen/qwen3.8-27b:free",
+        "google:gemma-4-26b-a4b-it",
     ]
+    # The longest reply he may write in one round. Without it OpenRouter reserves the
+    # model's whole output limit (over 100,000 tokens) against the account's credit, and
+    # refuses the request (402) when the credit is low.
+    model_max_tokens: int = 1500
     # Hearing you: Gemini models that listen to the recording, straight from Google with a
     # Google AI Studio key (free tier). All are asked at once; the first answer wins.
     google_ai_api_key: str = ""
@@ -34,13 +44,13 @@ class Settings(BaseSettings):
     # Looking at photos and videos, listening to car sounds: the same way, with sharper models.
     observing_models: Annotated[list[str], NoDecode] = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
-    # Searching by meaning: EmbeddingGemma. "huggingface" has Hugging Face run it (free, needs
-    # hf_token): the engine stays small enough for a 512 MB host. "local" runs it in the engine
-    # (ONNX, CPU), but needs about 600 MB of memory. The two make different vectors, so each
-    # records which made it; changing provider means embedding again. The size ("q4" is 4-bit,
-    # about 200 MB, local only) is a setting, and the database column is as large as
-    # embedding_dimensions.
-    embedding_provider: str = "gemini"
+    # Searching by meaning: EmbeddingGemma. "local" runs it in the engine (ONNX, CPU): the best
+    # search, and the whole engine peaks around 270 MB, so it fits a 512 MB host. "gemini"
+    # (Google's gemini-embedding-001, 1,000 a day free) and "huggingface" (hosted, needs
+    # hf_token) embed elsewhere. They make different vectors, so each records which made it;
+    # changing provider means embedding again. The size ("q4" is 4-bit, about 200 MB, local
+    # only) is a setting, and the database column is as large as embedding_dimensions.
+    embedding_provider: str = "local"
     embedding_gemini_model: str = "gemini-embedding-001"
     hf_token: str = ""
     embedding_hosted_model: str = "google/embeddinggemma-300m"

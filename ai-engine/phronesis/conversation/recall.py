@@ -19,9 +19,21 @@ SYMPTOM = re.compile(
 )
 # Exact lookups (prices, specs, fuel figures) have their own tools; articles would only add noise.
 LOOKUP = re.compile(r"\b(price|cost|how much|cheap|fuel consumption|km ?/ ?l|specs?|horsepower|top speed)\b", re.IGNORECASE)
+# Questions about Phronesis himself (on stage): his own brief answers those, not car articles.
+ABOUT_HIM = re.compile(
+    r"\b(you|your|yourself|phronesis)\b.*\b(work|built|made|stack|code|languages?|model|brain|think|hear|"
+    r"listen|speak|voice|remember|memory|pipelines?|engine|rag|embed|search|learn|trained|who)",
+    re.IGNORECASE,
+)
+# ...unless it's about someone's own car ("can you tell me why my engine knocks").
+THEIRS = re.compile(r"\b(my|our|mine)\b", re.IGNORECASE)
 MIN_WORDS = 4
 HOW_MANY = 3
 SHOWN = 700
+
+
+def about_himself(text: str) -> bool:
+    return bool(ABOUT_HIM.search(text)) and not THEIRS.search(text)
 
 
 def worth_searching(text: str) -> bool:

@@ -38,13 +38,14 @@ async def _one_round(messages: list[dict[str, Any]]) -> AsyncIterator[llm.Event]
             except llm.ModelBusy as err:
                 if started:
                     raise
-                last_error = err
+                # The main model's failure is the one worth reporting, not the last backup's.
+                last_error = last_error or err
                 if attempt == 0:
                     await asyncio.sleep(BUSY_RETRY_SECONDS)
             except llm.ModelError as err:
                 if started:
                     raise
-                last_error = err
+                last_error = last_error or err
                 break
     raise last_error or llm.ModelError("No model is configured")
 
@@ -73,7 +74,7 @@ class Unbracketed:
 
 
 async def reply(
-    history: list[dict[str, str]], name: str | None, user_id: str | None = None
+    history: list[dict[str, str]], name: str | None, user_id: str | None = None, mode: str = "app"
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream Phronesis' reply as events: {"delta": words}, {"card": what to draw}, and
     {"memo": a note to keep in the conversation, for the model's later turns}."""
@@ -81,11 +82,20 @@ async def reply(
     car_id, car = await tools.load_car(user_id)
     ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
     asked = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
-    articles = await recall.passages_for(asked)
+    about_him = mode == "stage" and recall.about_himself(asked)
+    articles = None if about_him else await recall.passages_for(asked)
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": system_prompt(name, car, now, await summary.memories(user_id), articles),
+            "content": system_prompt(
+                name,
+                car,
+                now,
+                # On stage, his private conversations with Noah stay private.
+                None if mode == "stage" else await summary.memories(user_id),
+                articles,
+                stage=mode == "stage",
+            ),
         },
         *history,
     ]
@@ -117,6 +127,8 @@ async def reply(
                         "id": c.id,
                         "type": "function",
                         "function": {"name": c.name, "arguments": c.arguments},
+                        # Google wants its thought signature back with the call.
+                        **({"extra_content": c.extra} if c.extra else {}),
                     }
                     for c in calls
                 ],
