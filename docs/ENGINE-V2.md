@@ -1,0 +1,179 @@
+# Engine v2: Mistral, a knowledge graph, Voxtral
+
+The plan for rebuilding `ai-engine` from scratch. Written 13 October 2026.
+
+## What stays the same
+
+The engine's six endpoints (`/health`, `/chat`, `/summarize`, `/speak`, `/transcribe`,
+`/observe`) and the events `/chat` streams keep their exact shape. The backend, the web app
+and the `/demo` stage don't change. Everything behind those endpoints is rewritten.
+
+Before the rewrite starts, the current engine is committed and tagged `engine-v1`. That's
+the version to roll back to if v2 isn't better.
+
+## Measured on 13 October (stage prompt, ~4,600 tokens in)
+
+| Model | First word | Notes |
+|---|---|---|
+| `mistral-large-latest` | 0.8–0.9 s | Didn't look anything up for "My car shakes at idle" |
+| `mistral-medium-latest` | 1.4–1.7 s | Slowest of the four |
+| `mistral-small-latest` | 0.6–1.2 s | Searched for the symptom question |
+| `ministral-8b-latest` | 0.6–1.1 s | Searched and showed a hologram for the symptom question |
+| `google/gemma-4-31b-it` (OpenRouter, today) | 0.9–2.8 s | |
+
+The key can fine-tune Ministral 3B, 8B and 14B, and Mistral Large. Voxtral TTS
+(`voxtral-mini-tts`) and live transcription (`voxtral-mini-transcribe-realtime`) are both
+available on the same key.
+
+## 1. Models
+
+The chain of models, each tried when the one before fails before saying anything:
+
+1. **`mistral-large-latest`** (Mistral's API): the main model.
+2. **`mistral-small-latest`** (Mistral's API): cheaper, for when Large is overloaded.
+3. **`google/gemma-4-31b-it`** (OpenRouter): covers Mistral being down. It needs OpenRouter credit.
+4. **`google:gemma-4-26b-a4b-it`** (Google AI Studio, free): the last resort.
+
+Each step is one setting (`MODEL_NAME`, `FALLBACK_MODELS`). Once a fine-tuned Ministral
+(section 4) matches Large on the evals, it becomes number 1.
+
+He also needs to learn he's built on Mistral: the persona's "how I'm built" note and the stage
+cues (the brain hologram says "Gemma 4 · 31B") will be updated.
+
+## 2. GraphRAG: a knowledge graph in Postgres
+
+Today he searches text passages (vectors plus keywords) and uses separate lookup tools. A
+graph links the facts together, so one question can follow a chain:
+
+> "My 2008 Premio shakes at idle" → Premio T260 → engine 1ZZ-FE / 2ZR-FE → that engine's
+> known faults → the faults that cause *rough idle* (engine mounts, spark plugs, idle valve)
+> → the part on the hologram → the repair → a garage with that skill.
+
+**Where it lives:** two new Postgres tables, `kg_node` and `kg_edge`, in the database we already
+have (Neon in production). A node gets an EmbeddingGemma vector so it can be found by meaning;
+walking the edges is a recursive SQL query. There's no new database to host or pay for, and it
+fits the 512 MB engine.
+
+**What's in it:**
+
+| Nodes | Edges |
+|---|---|
+| make, model, generation, engine | model → generation → engine (from `car_generation`) |
+| part, system | part → part of → system |
+| symptom, fault | symptom → can mean → fault; fault → involves → part |
+| repair, skill | fault → fixed by → repair → needs → skill (→ garages) |
+| passage (a `knowledge_chunk`) | passage → mentions → any node (the source of every fact) |
+
+- **From tables we already have** (exact, and free): makes, models, generations, engines,
+  fuel figures, prices, garage skills.
+- **From the articles**: Mistral Small reads each `knowledge_chunk` and extracts the parts,
+  symptoms, faults and repairs it states, into a fixed schema. Every edge keeps the passage it
+  came from, so he can only say what a source says. Mistral's batch API halves the cost; about
+  1,000 chunks is well under a dollar. This is where Mistral speeds up the work.
+- **Kept up to date:** the extraction re-runs only for new or changed chunks, after each
+  data run.
+
+**How he uses it:** `search_knowledge` becomes graph-aware.
+1. Find the starting nodes: names and aliases ("1ZZ", "Premio"), plus the nearest by meaning.
+2. Walk one or two hops, preferring edges with more sources.
+3. Return the linked facts with the passages behind them.
+
+His tool list shrinks, because `car_facts`, `part_knowledge` and the search fold into one
+lookup. Part nodes map onto the hologram's focus areas, so `show_hologram` points at the right
+place.
+
+**Proving it's better:** the current search has an eval (searched 15/16, grounded 12/16).
+1. Extend it to about 50 questions, including chain questions like the Premio example.
+2. Run the graph and the current hybrid search on the same questions.
+3. The graph goes in only if it scores higher on both.
+
+That comparison is the evidence for the supervisor.
+
+## 3. Voice: Voxtral
+
+- **Speaking:** `voxtral-mini-tts`, with edge-tts kept as the fallback. It streams, so he
+  starts talking sooner. It can clone a voice from a few seconds of audio; a Ugandan voice
+  needs the speaker's written consent.
+- **Hearing:** `voxtral-mini-transcribe-realtime`, with Gemini Flash-Lite as the fallback.
+  Realtime transcription can follow you while you talk instead of after you stop. It's
+  compared with Gemini on your own recordings of Ugandan English and car words before it
+  becomes the main one.
+- **Photos and car sounds** (`/observe`) stay on Gemini for now. Mistral Large can see photos
+  but not hear sounds; we'll test it later.
+
+## 4. Fine-tuning
+
+**The data we have won't make a good fine-tune.** The 616 examples in `ai-engine/training` are
+Wikipedia paragraphs pasted in as his answers:
+
+- Trained on them, he would talk like an encyclopedia.
+- He'd memorise this month's prices.
+- None of the examples show him using his tools.
+
+**What to train instead:** *how* he behaves, not facts (the facts stay in the graph).
+- Short spoken answers, his manner, Ugandan context.
+- Asking before diagnosing.
+- Looking things up before stating facts.
+- Showing the hologram as he explains.
+
+**How:**
+1. Write a few hundred conversations: Mistral Large plays him, with the graph and tools
+   available, starting from realistic questions (symptoms, prices, "which car should I buy").
+2. Keep only the ones that pass the evals and a read-through.
+3. Fine-tune `ministral-8b` or `ministral-14b` on Mistral's fine-tuning service. It serves the
+   tuned model on the same API.
+4. Later, add real (anonymised) conversations from the app.
+
+**What it gains:** a small tuned model doesn't need the 4,600-token persona sent every time,
+so each round is much cheaper and as fast as or faster than Large. It replaces Large only
+after it matches Large on the evals.
+
+## 5. Car holograms
+
+Mistral can't make 3D shapes. The limit is TRELLIS.2's free daily GPU time on Hugging Face,
+and `pnpm car-shapes` already stops when the time runs out and carries on the next day. Two
+improvements:
+
+- **Run it daily, automatically:** a Windows scheduled task runs `pnpm car-shapes` each
+  morning. It's a plain script, so no AI session is needed. The laptop and Docker must be on.
+- **Check the photos first:** before spending GPU time, Ministral (it can see) checks each
+  photo: is the whole car visible from the side or three-quarters, and is it the right body?
+  Bad photos are skipped. That's how the Fielder ended up with a Corolla saloon's shape.
+
+A Hugging Face PRO account gives several times more free GPU time each day, if it needs to go
+faster.
+
+## New engine layout
+
+```
+ai-engine/phronesis/
+  app.py              FastAPI: the same six endpoints
+  config.py
+  llm/                providers (mistral, openrouter, google), the fallback chain, streaming
+  brain/              persona, the turn loop (tools, rounds), memory, summaries
+  knowledge/
+    embeddings.py     EmbeddingGemma, local (kept: it works and fits)
+    search.py         vector + keyword passages
+    graph/            build (tables + extraction), store, retrieve
+  tools/              prices, graph lookup, hologram, finding, garages, booking
+  voice/              speak (Voxtral -> edge-tts), hear (Voxtral -> Gemini)
+  senses/             photos and sounds (Gemini)
+ai-engine/evals/      the question sets and the scorer, run against any model or search
+ai-engine/training/   dataset generation and fine-tune jobs
+```
+
+## Order
+
+1. **Freeze v1:** commit everything outstanding and tag `engine-v1`. Record a baseline on the
+   evals with Gemma.
+2. **Skeleton:** the new layout, the Mistral provider and the fallback chain, with the tools
+   carried over. Contract tests check every endpoint still answers as before. Run the evals
+   with Mistral Large and Small, and tune the persona until he looks things up.
+3. **Voice:** Voxtral speaking and hearing, with fallbacks.
+4. **Graph:** tables, building it from the existing tables, extraction from the articles, the
+   graph-aware lookup, then the eval comparison.
+5. **Fine-tune:** generate the dataset, fine-tune Ministral, compare.
+6. **Deploy:** migrate Neon (graph tables), set Render's variables (`MISTRAL_API_KEY`,
+   `MODEL_NAME`, `FALLBACK_MODELS`), and update the stage cues.
+
+Car holograms run alongside, because they don't touch the engine.
