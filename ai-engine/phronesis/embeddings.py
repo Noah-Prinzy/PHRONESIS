@@ -1,10 +1,10 @@
 """Turning text into vectors, for searching by meaning.
 
-Google's EmbeddingGemma (300M parameters, 100+ languages), free. By default Hugging Face
-runs it for us (a small request per search), so the engine fits a 512 MB host; "local" runs
-it in the engine with ONNX Runtime on the CPU instead (nothing leaves the server, but it
-needs about 600 MB). Every stored vector carries the name of what made it, so changing
-either means embedding again, never mixing the two.
+Google's EmbeddingGemma (300M parameters, 100+ languages), free. "local" runs it in the
+engine with ONNX Runtime on the CPU: nothing leaves the server, and it peaks at about 255 MB
+with the rest of the engine, so it fits a 512 MB host. "gemini" and "huggingface" have
+Google or Hugging Face embed instead. Every stored vector carries the name of what made it,
+so changing provider means embedding again, never mixing the two.
 """
 
 import asyncio
@@ -16,13 +16,15 @@ import httpx
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
-from tokenizers import Tokenizer
+import sentencepiece as spm
 
 from phronesis.settings import settings
 
 # The model's own prefixes: it embeds a question and a passage differently, for finding each other.
 QUERY = "task: search result | query: "
 MAX_TOKENS = 512
+# The model's start and end tokens, around every text, as its Hugging Face tokenizer adds them.
+BOS, EOS, PAD = 2, 1, 0
 # Texts run through the model together; more is faster, but needs more memory.
 BATCH = 16
 HOSTED_URL = "https://router.huggingface.co/hf-inference/models/{model}/pipeline/feature-extraction"
@@ -53,22 +55,37 @@ def model_id() -> str:
 
 
 @lru_cache(maxsize=1)
-def _load() -> tuple[ort.InferenceSession, Tokenizer, str]:
-    """The model, fetched once into a plain folder (ONNX Runtime refuses the hub's symlinks)."""
+def _load() -> tuple[ort.InferenceSession, spm.SentencePieceProcessor, str]:
+    """The model, fetched once into a plain folder (ONNX Runtime refuses the hub's symlinks).
+
+    The tokenizer is read from its 4.7 MB SentencePiece file, not tokenizer.json: parsing that
+    20 MB JSON briefly takes about 350 MB, which is what pushed the engine past 512 MB. Both
+    give the same tokens (checked on every passage in the library)."""
     folder = Path(settings.embedding_dir)
     repo, variant = settings.embedding_model, settings.embedding_variant
     try:
         graph = hf_hub_download(repo, f"onnx/model_{variant}.onnx", local_dir=folder)
         hf_hub_download(repo, f"onnx/model_{variant}.onnx_data", local_dir=folder)
-        tokens = hf_hub_download(repo, "tokenizer.json", local_dir=folder)
+        tokens = hf_hub_download(repo, "tokenizer.model", local_dir=folder)
     except Exception as err:  # offline, or the files moved
         raise EmbeddingError(f"Couldn't get {repo}: {err}") from err
+    tokenizer = spm.SentencePieceProcessor(model_file=tokens)
     session = ort.InferenceSession(graph, providers=["CPUExecutionProvider"])
-    tokenizer = Tokenizer.from_file(tokens)
-    tokenizer.enable_padding()
-    tokenizer.enable_truncation(MAX_TOKENS)
     output = next(o.name for o in session.get_outputs() if o.name == "sentence_embedding")
     return session, tokenizer, output
+
+
+def _encode(tokenizer: spm.SentencePieceProcessor, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Token ids and attention mask for a batch: start and end tokens, cut to the model's
+    length, padded on the right to the longest."""
+    rows = [[BOS, *ids[: MAX_TOKENS - 2], EOS] for ids in tokenizer.encode(texts)]
+    width = max(len(r) for r in rows)
+    ids = np.full((len(rows), width), PAD, dtype=np.int64)
+    mask = np.zeros((len(rows), width), dtype=np.int64)
+    for i, r in enumerate(rows):
+        ids[i, : len(r)] = r
+        mask[i, : len(r)] = 1
+    return ids, mask
 
 
 def _unit(vectors: np.ndarray) -> list[list[float]]:
@@ -138,14 +155,8 @@ def _run(texts: list[str], is_query: bool) -> list[list[float]]:
     session, tokenizer, output = _load()
     out: list[list[float]] = []
     for start in range(0, len(texts), BATCH):
-        encoded = tokenizer.encode_batch(texts[start : start + BATCH])
-        (vectors,) = session.run(
-            [output],
-            {
-                "input_ids": np.array([e.ids for e in encoded], dtype=np.int64),
-                "attention_mask": np.array([e.attention_mask for e in encoded], dtype=np.int64),
-            },
-        )
+        ids, mask = _encode(tokenizer, texts[start : start + BATCH])
+        (vectors,) = session.run([output], {"input_ids": ids, "attention_mask": mask})
         out += _unit(vectors)
     return out
 

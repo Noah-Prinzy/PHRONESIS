@@ -34,6 +34,9 @@ services:
       FALLBACK_MODELS: ${FALLBACK_MODELS:-}
       # Hearing you and looking at what you show him (Gemini, straight from Google).
       GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
+      # EmbeddingGemma in the engine (the best search; fits 512 MB). See ai-engine/phronesis/settings.py.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
     ports: ["8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
