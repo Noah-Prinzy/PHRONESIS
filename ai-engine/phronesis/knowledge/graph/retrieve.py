@@ -22,9 +22,13 @@ import asyncpg
 STARTS = ("symptom", "fault", "part", "system", "repair")
 # Closer than this in meaning to the question, a symptom or fault starts the walk by itself.
 NEAR = 0.3
-# How many facts to hand him, and how many passages behind them.
+# How many facts to hand him, and how many passages behind them. Brief (for the passages put
+# in his prompt before he answers): a few facts, only what it means, how it's fixed and what
+# it leads to, straight from where the walk started; ten facts there crowded out the passages.
 FACTS = 10
 PASSAGES = 4
+BRIEF_FACTS = 4
+BRIEF_LINKS = {"points_to", "fixed_by", "leads_to"}
 SAYS = {
     "points_to": "{src} can mean {dst}",
     "affects": "{src} involves the {dst}",
@@ -95,9 +99,14 @@ def _props(value: Any) -> dict[str, Any]:
 
 
 async def explore(
-    conn: asyncpg.Connection, question: str, vector: str | None, passage_ids: list[int] | None = None
+    conn: asyncpg.Connection,
+    question: str,
+    vector: str | None,
+    passage_ids: list[int] | None = None,
+    brief: bool = False,
 ) -> dict[str, Any]:
-    """Facts linked to the question, two steps out, and the passages that state them."""
+    """Facts linked to the question, two steps out, and the passages that state them. Brief: a
+    few facts of the kinds that answer a driver, from the starting points only, no passages."""
     entry = await starts(conn, question, vector, passage_ids or [])
     if not entry:
         return {"found": False, "facts": [], "passages": []}
@@ -146,7 +155,16 @@ async def explore(
         started_here = 1.0 if (src in entry or dst in entry) else 0.8
         return WORTH[rel] * closeness * started_here * (1 + len(link["chunks"])) ** 0.5
 
-    ranked = sorted(links.values(), key=score, reverse=True)[:FACTS]
+    pool = links.values()
+    if brief:
+        pool = [
+            link
+            for link in pool
+            if link["row"]["rel"] in BRIEF_LINKS and (link["row"]["src"] in entry or link["row"]["dst"] in entry)
+        ]
+    ranked = sorted(pool, key=score, reverse=True)[: BRIEF_FACTS if brief else FACTS]
+    if not ranked:
+        return {"found": False, "facts": [], "passages": []}
     facts, chunk_ids = [], []
     for link in ranked:
         r = link["row"]
@@ -168,6 +186,8 @@ async def explore(
             if c not in chunk_ids and c not in (passage_ids or []):
                 chunk_ids.append(c)
                 break
+    if brief:
+        chunk_ids = []
     passages = await conn.fetch(
         "select id, title, heading, content, source_url, license from knowledge_chunk where id = any($1)",
         chunk_ids[:PASSAGES],

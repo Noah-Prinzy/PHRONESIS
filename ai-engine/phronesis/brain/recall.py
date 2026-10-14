@@ -48,7 +48,7 @@ async def passages_for(text: str, timing: dict[str, float] | None = None) -> str
         return None
     try:
         found = await search.lookup(
-            await db.pool(), text, limit=HOW_MANY, timing=timing, graph_facts=settings.graph_in_prompt
+            await db.pool(), text, limit=HOW_MANY, timing=timing, graph_facts=settings.graph_in_prompt, brief=True
         )
     except Exception as err:  # noqa: BLE001 - no database or embedder must never stop a reply
         print(f"recall: skipped, {err}")

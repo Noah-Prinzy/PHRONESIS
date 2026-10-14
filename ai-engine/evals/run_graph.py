@@ -60,7 +60,7 @@ async def main() -> None:
         for on in (False, True):
             settings.graph_enabled = on
             settings.graph_in_prompt = on
-            found = await lookup(p, case["q"], limit=LIMIT)
+            found = await lookup(p, case["q"], limit=LIMIT, brief=True)
             text = context(found)
             got[on] = {
                 "cause": has(case["cause"], text),

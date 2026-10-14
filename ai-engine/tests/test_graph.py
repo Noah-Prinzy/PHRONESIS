@@ -17,7 +17,7 @@ PASSAGE = "A grinding noise when braking means the pads are worn through. Replac
 def test_only_links_the_passage_states_and_the_graph_allows() -> None:
     raw = {
         "entities": [
-            {"kind": "symptom", "name": "grinding noise when braking"},
+            {"kind": "symptom", "name": "grinding noise when braking", "aliases": ["squealing brakes"]},
             {"kind": "fault", "name": "worn brake pads"},
             {"kind": "repair", "name": "replace brake pads", "skill": "brakes"},
             {"kind": "part", "name": "brake pad", "area": "front_brakes"},
@@ -40,6 +40,8 @@ def test_only_links_the_passage_states_and_the_graph_allows() -> None:
     entities, relations = clean(raw, PASSAGE)
     assert {e["kind"] for e in entities} == {"symptom", "fault", "repair", "part"}
     assert next(e for e in entities if e["kind"] == "part")["props"] == {"area": "front_brakes"}
+    # The reader's aliases are never kept (it lists related things as other names).
+    assert all(e["aliases"] == [] for e in entities)
     links = [(r["src"]["name"], r["rel"], r["dst"]["name"]) for r in relations]
     assert links == [
         ("grinding noise when braking", "points_to", "worn brake pads"),

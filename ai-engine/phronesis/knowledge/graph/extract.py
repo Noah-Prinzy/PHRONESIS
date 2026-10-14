@@ -116,8 +116,10 @@ def clean(raw: dict[str, Any], passage: str = "") -> tuple[list[dict[str, Any]],
             props["area"] = e["area"]
         if kind == "repair" and e.get("skill") in SKILLS:
             props["skill"] = e["skill"]
-        aliases = [str(a) for a in e.get("aliases") or [] if isinstance(a, str) and len(a.split()) <= 7]
-        entities[store.key(name)] = {"kind": kind, "name": name, "aliases": aliases[:5], "props": props}
+        # The reader's own "aliases" aren't kept: it lists related things as other names
+        # ("automatic gearbox slips" with "bangs" and "hesitates"). Names are joined only by
+        # consolidate.py's stricter judge.
+        entities[store.key(name)] = {"kind": kind, "name": name, "aliases": [], "props": props}
     relations = []
     for r in raw.get("relations") or []:
         if not isinstance(r, dict):

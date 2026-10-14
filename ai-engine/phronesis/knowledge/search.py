@@ -55,6 +55,7 @@ async def lookup(
     limit: int = 4,
     timing: dict[str, float] | None = None,
     graph_facts: bool | None = None,
+    brief: bool = False,
 ) -> dict[str, Any]:
     """What he looks up for a question: the best passages, and (graph on) the facts linked to
     it in his knowledge graph with the passages behind them. The question is embedded once; the
@@ -72,7 +73,7 @@ async def lookup(
         use_graph = settings.graph_enabled if graph_facts is None else graph_facts
         if use_graph and kind not in ("model", "manufacturing"):
             try:
-                facts = await graph.explore(conn, query, vector, ids)
+                facts = await graph.explore(conn, query, vector, ids, brief)
             except Exception as err:  # noqa: BLE001 - the graph is extra; search stands without it
                 print(f"search: graph skipped, {err}")
     if timing is not None:
