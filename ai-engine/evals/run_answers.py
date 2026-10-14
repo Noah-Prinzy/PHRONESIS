@@ -130,6 +130,9 @@ async def main() -> None:
         at = args.index("--model")
         settings.model_name, settings.fallback_models = args[at + 1], []
         del args[at : at + 2]
+    if "--no-graph" in args:
+        settings.graph_enabled = False
+        args.remove("--no-graph")
     only = set(args)
     if only:
         cases = [c for c in cases if c["id"] in only]
@@ -169,7 +172,8 @@ async def main() -> None:
             + (f" · **Read:** {', '.join(r['titles'])}" if r["titles"] else ""),
             "",
         ]
-    name = f"answers-{stamp}-{re.sub(r'[^a-z0-9.]+', '-', settings.model_name.lower())}.md"
+    graph = "" if settings.graph_enabled else "-nograph"
+    name = f"answers-{stamp}-{re.sub(r'[^a-z0-9.]+', '-', settings.model_name.lower())}{graph}.md"
     (out / name).write_text("\n".join(lines), encoding="utf-8")
     print(f"report: evals/results/{name}")
 

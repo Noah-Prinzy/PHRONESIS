@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     embedding_variant: str = "q4"
     embedding_dimensions: int = 768
     embedding_dir: str = str(ROOT_ENV.parent / ".cache" / "embedding-model")
+    # The knowledge graph (phronesis/knowledge/graph): the model that reads the passages for it,
+    # and whether his searches follow its links. graph_in_prompt also adds its facts to the
+    # passages looked up before he answers a symptom question: off, because on 14 October that
+    # made him name the fix less often (4/12 against 9/12, evals/run_graph.py --answers); his
+    # search_knowledge tool still gets them.
+    graph_model: str = "mistral-small-2603"
+    graph_enabled: bool = True
+    graph_in_prompt: bool = False
     # The reranker re-reads the best 20 passages with the question and keeps the best few (22M
     # parameters, ~25 MB, CPU). Off, search keeps the order the two searches gave.
     reranker_enabled: bool = False

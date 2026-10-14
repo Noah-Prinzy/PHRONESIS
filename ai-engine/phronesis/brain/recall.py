@@ -7,6 +7,7 @@ for those questions, and the best passages go into his prompt; the tool stays fo
 import re
 
 from phronesis import db
+from phronesis.config import settings
 from phronesis.knowledge import search
 
 # What a symptom or a how/why question sounds like.
@@ -46,12 +47,21 @@ async def passages_for(text: str, timing: dict[str, float] | None = None) -> str
     if not worth_searching(text):
         return None
     try:
-        pool = await db.pool()
-        async with pool.acquire() as conn:
-            found = await search.search_knowledge(conn, text, limit=HOW_MANY, timing=timing)
+        found = await search.lookup(
+            await db.pool(), text, limit=HOW_MANY, timing=timing, graph_facts=settings.graph_in_prompt
+        )
     except Exception as err:  # noqa: BLE001 - no database or embedder must never stop a reply
         print(f"recall: skipped, {err}")
         return None
     if not found.get("found"):
         return None
-    return "\n".join(f"- {p['from']}: {p['text'][:SHOWN]}" for p in found["passages"])
+    block = "\n".join(f"- {p['from']}: {p['text'][:SHOWN]}" for p in found["passages"])
+    if found.get("linked_facts"):
+        block += (
+            "\nLinked in your knowledge graph, each stated by some passage. Use these to connect a cause "
+            "to what fixes it and what it leads to; for which cause fits their exact symptom, follow the "
+            "passages above:\n"
+        ) + "\n".join(
+            f"- {f}" for f in found["linked_facts"]
+        )
+    return block

@@ -376,7 +376,7 @@ async def _run(name: str, args: dict[str, Any], ctx: Context) -> Outcome:
                 )
             if name == "search_knowledge":
                 kind = args.get("kind") if args.get("kind") in ("part", "model", "manufacturing", "diagnosis") else None
-                return Outcome(await search.search_knowledge(conn, str(args["question"]), kind))
+                return Outcome(await search.lookup(pool, str(args["question"]), kind))
             return Outcome(await cars.part_knowledge(conn, str(args["topic"])))
 
     if not ctx.user_id:

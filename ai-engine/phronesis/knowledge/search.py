@@ -8,6 +8,7 @@ import asyncpg
 
 from phronesis.config import settings
 from phronesis.knowledge.embeddings import EmbeddingError, embed, model_id, to_sql
+from phronesis.knowledge.graph import retrieve as graph
 from phronesis.knowledge.reranker import RerankError, rerank
 
 # Reciprocal rank fusion: a passage's score is the sum of 1/(K + rank) over each search
@@ -38,24 +39,75 @@ async def _best(query: str, rows: list[Any], limit: int) -> list[Any]:
     return [rows[i] for i in order[:limit]]
 
 
+async def question_vector(query: str) -> str | None:
+    """The question as a vector, or None if the embedder can't run (words only, then)."""
+    try:
+        return to_sql((await embed([query], is_query=True))[0])
+    except EmbeddingError as err:
+        print(f"search: words only, {err}")
+        return None
+
+
+async def lookup(
+    pool: asyncpg.Pool,
+    query: str,
+    kind: str | None = None,
+    limit: int = 4,
+    timing: dict[str, float] | None = None,
+    graph_facts: bool | None = None,
+) -> dict[str, Any]:
+    """What he looks up for a question: the best passages, and (graph on) the facts linked to
+    it in his knowledge graph with the passages behind them. The question is embedded once; the
+    graph walk starts from what the passages found."""
+    started = time.perf_counter()
+    vector = await question_vector(query.strip()) if query.strip() else None
+    if timing is not None:
+        timing["embed"] = round(time.perf_counter() - started, 2)
+
+    walked = time.perf_counter()
+    facts: dict[str, Any] = {"found": False, "facts": [], "passages": []}
+    async with pool.acquire() as conn:
+        found = await search_knowledge(conn, query, kind, limit, None, vector)
+        ids = [p.pop("id") for p in found.get("passages", [])]
+        use_graph = settings.graph_enabled if graph_facts is None else graph_facts
+        if use_graph and kind not in ("model", "manufacturing"):
+            try:
+                facts = await graph.explore(conn, query, vector, ids)
+            except Exception as err:  # noqa: BLE001 - the graph is extra; search stands without it
+                print(f"search: graph skipped, {err}")
+    if timing is not None:
+        timing["database"] = round(time.perf_counter() - walked, 2)
+    if facts["found"]:
+        have = {p["from"] for p in found.get("passages", [])}
+        extra = [p for p in facts["passages"] if p["from"] not in have][:2]
+        found = {
+            **found,
+            "found": True,
+            "passages": [*found.get("passages", []), *extra],
+            "linked_facts": [
+                f"{f['fact']} ({f['sources']} source{'s' if f['sources'] > 1 else ''})" for f in facts["facts"]
+            ],
+        }
+    return found
+
+
 async def search_knowledge(
     conn: asyncpg.Connection,
     query: str,
     kind: str | None = None,
     limit: int = 4,
     timing: dict[str, float] | None = None,
+    vector: str | None = None,
 ) -> dict[str, Any]:
     """Passages from the reference articles that answer `query`, found by meaning (vectors)
-    and by words (full-text) together. Words alone still work if the embedder is down."""
+    and by words (full-text) together. Words alone still work if the embedder is down.
+    `vector`: the question's, if it's already been embedded."""
     query = query.strip()
     if not query:
         return {"found": False, "note": "No question to look up."}
     started = time.perf_counter()
-    vector: str | None = None
-    try:
-        vector = to_sql((await embed([query], is_query=True))[0])
-    except EmbeddingError as err:
-        print(f"search_knowledge: words only, {err}")
+    if vector is None:
+        vector = await question_vector(query)
     embedded = time.perf_counter()
     rows = await conn.fetch(
         f"""with
@@ -73,7 +125,7 @@ async def search_knowledge(
              select id, sum(1.0 / ({RRF_K} + rank)) as score
              from (select * from by_meaning union all select * from by_words) hits
              group by id)
-           select c.title, c.heading, c.content, c.source_url, c.license, f.score
+           select c.id, c.title, c.heading, c.content, c.source_url, c.license, f.score
            from fused f join knowledge_chunk c using (id)
            order by f.score desc limit $4""",
         query,
@@ -103,6 +155,7 @@ async def search_knowledge(
         "found": True,
         "passages": [
             {
+                "id": r["id"],
                 "from": r["title"] + (f" — {r['heading']}" if r["heading"] else ""),
                 "text": r["content"],
                 "source": r["source_url"],

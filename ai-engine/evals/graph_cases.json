@@ -1,0 +1,17 @@
+{
+  "about": "Questions that need a chain: what a symptom means AND what fixes it (or what it leads to). `cause` patterns: any one in the context counts as the cause found; `fix` patterns: the repair found. Matched case-insensitively against everything he's handed (passages, plus the graph's linked facts when it's on).",
+  "cases": [
+    {"id": "brakes-grind-fix", "q": "My brakes grind when I stop, what will the garage have to do?", "cause": ["pad"], "fix": ["replac\\w* (the )?(brake )?pad", "new pad", "disc", "rotor", "resurfac"]},
+    {"id": "ac-warm-fix", "q": "The AC only blows warm air, what could be wrong and how is it fixed?", "cause": ["refrigerant", "compressor", "condenser"], "fix": ["recharg", "regas", "re-gas", "leak", "replac\\w* (the )?compressor", "clean\\w* (the )?condenser"]},
+    {"id": "gearbox-slips-next", "q": "My automatic gearbox slips. What happens if I keep driving it like that?", "cause": ["fluid", "clutch", "solenoid"], "fix": ["damage", "burn", "overheat", "fail"]},
+    {"id": "overheat-fix", "q": "The temperature needle keeps going into the red. What's causing it and what's the repair?", "cause": ["coolant", "thermostat", "radiator", "water pump", "fan", "head gasket"], "fix": ["replac", "top up", "refill", "flush", "repair"]},
+    {"id": "battery-light-fix", "q": "The battery light came on while driving. What part is failing and what's the fix?", "cause": ["alternator", "belt"], "fix": ["replac\\w* (the )?alternator", "replac\\w* (the )?belt", "regulator", "repair"]},
+    {"id": "click-turn-fix", "q": "It clicks when I turn the steering fully. What part is it and what do they replace?", "cause": ["cv", "constant.velocity", "boot"], "fix": ["replac", "boot", "joint"]},
+    {"id": "white-smoke-next", "q": "Thick white smoke from the exhaust and it smells sweet. How serious is that?", "cause": ["coolant", "head gasket"], "fix": ["engine damage", "overheat", "head gasket", "warp", "crack", "replac"]},
+    {"id": "pulls-left-fix", "q": "The car pulls to the left. What should be checked and fixed?", "cause": ["alignment", "tyre", "tire", "pressure", "brake", "suspension"], "fix": ["align", "inflat", "pressure", "replac", "adjust"]},
+    {"id": "starter-click-fix", "q": "It just clicks when I turn the key and won't start. What's the fix?", "cause": ["battery", "starter", "terminal"], "fix": ["charg", "jump", "replac", "clean"]},
+    {"id": "belt-squeal-fix", "q": "Loud squeal from the engine on cold mornings. What part and what's the repair?", "cause": ["belt"], "fix": ["replac\\w* (the )?belt", "tension", "adjust"]},
+    {"id": "soft-pedal-next", "q": "The brake pedal goes soft and sinks. Is it dangerous, and what's usually done?", "cause": ["fluid", "air", "leak", "master cylinder"], "fix": ["bleed", "replac", "repair", "leak", "top up"]},
+    {"id": "rough-idle-fix", "q": "The engine shakes at idle. What's usually wrong and what do they replace?", "cause": ["spark plug", "coil", "misfir", "mount", "idle"], "fix": ["replac", "clean", "new"]}
+  ]
+}
