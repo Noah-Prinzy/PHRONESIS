@@ -208,8 +208,28 @@ ai-engine/training/   dataset generation and fine-tune jobs
      place names and car words) in about 0.5-0.8 s, Gemini after it if it fails. On clean
      speech it's word-perfect; Ugandan English is still to be measured with
      `evals/run_hearing.py` on real recordings (put them in `evals/hearing/`, git-ignored).
-4. **Graph:** tables, building it from the existing tables, extraction from the articles, the
-   graph-aware lookup, then the eval comparison.
+4. **Built, 14 October. Graph:** tables, building it from the existing tables, extraction from
+   the articles, the graph-aware lookup, then the eval comparison.
+   - Built: 2,092 passages' worth of knowledge read by Mistral Small (the diagnosis notes and
+     part articles, 1,348 passages, about $1), plus the car tables: 594 parts, 337 faults, 125
+     repairs, 121 symptoms, 71 systems, 369 generations, 355 engines. Links: 339 symptom ->
+     fault, 478 fault -> part, 339 fault -> repair, 111 fault -> fault, each with its passage
+     and quote. A link whose quote isn't in the passage is dropped.
+   - One thing, one node: the model is shown the existing names nearest each passage and reuses
+     them (closeness in meaning alone can't tell "AC blows warm air" from "low refrigerant").
+     Some symptoms are still split ("squealing brakes", "squeal when braking").
+   - Finding where to start: from the nodes stated in the passages the search found, plus names
+     in the question; meaning alone put the right symptom fourth or fifth.
+   - Results (`evals/run_graph.py --answers`, 28 questions): what he's handed has the cause
+     25/28 with the graph (24 without) and the fix 11/12 (10). But his answers did not improve:
+     he named the cause 22/28 either way, and the fix only 4/12 with the graph's facts in his
+     prompt against 9/12 without. Ten facts crowd out the passages, and coarse facts lose
+     nuance (fast clicking means a weak battery; the facts pointed at the starter).
+   - So the facts are kept out of the passages looked up before he answers
+     (`GRAPH_IN_PROMPT=false`), and given to him when he searches mid-conversation
+     (search_knowledge). Next: merge split symptoms, fewer and sharper facts, and use the graph
+     where a chain matters: fault -> repair -> garage skill for recommend_garage, and part ->
+     place on the car for the hologram.
 5. **Fine-tune:** generate the dataset, fine-tune Ministral, compare.
 6. **Deploy:** migrate Neon (graph tables), set Render's variables (`MISTRAL_API_KEY`,
    `MODEL_NAME`, `FALLBACK_MODELS`), and update the stage cues.
