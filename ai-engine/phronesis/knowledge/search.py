@@ -39,7 +39,11 @@ async def _best(query: str, rows: list[Any], limit: int) -> list[Any]:
 
 
 async def search_knowledge(
-    conn: asyncpg.Connection, query: str, kind: str | None = None, limit: int = 4
+    conn: asyncpg.Connection,
+    query: str,
+    kind: str | None = None,
+    limit: int = 4,
+    timing: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Passages from the reference articles that answer `query`, found by meaning (vectors)
     and by words (full-text) together. Words alone still work if the embedder is down."""
@@ -83,6 +87,12 @@ async def search_knowledge(
     searched = time.perf_counter()
     rows = await _best(query, rows, limit)
     done = time.perf_counter()
+    if timing is not None:
+        timing.update(
+            embed=round(embedded - started, 2),
+            database=round(searched - embedded, 2),
+            rerank=round(done - searched, 2),
+        )
     # Timings, to judge on the hosting whether the reranker is worth its delay.
     print(
         f"search_knowledge: embed {embedded - started:.2f}s, database {searched - embedded:.2f}s, "

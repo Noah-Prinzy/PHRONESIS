@@ -1,7 +1,9 @@
 """One reply from Phronesis: his instructions, the model's words as they stream, and the
 tools he uses along the way."""
 
+import asyncio
 import json
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any
@@ -50,22 +52,44 @@ def _same(named: dict[str, Any], car: dict[str, Any] | None) -> bool:
 async def reply(
     history: list[dict[str, str]], name: str | None, user_id: str | None = None, mode: str = "app"
 ) -> AsyncIterator[dict[str, Any]]:
-    """Stream Phronesis' reply as events: {"delta": words}, {"card": what to draw}, and
-    {"memo": a note to keep in the conversation, for the model's later turns}."""
+    """Stream Phronesis' reply as events: {"delta": words}, {"card": what to draw},
+    {"memo": a note to keep in the conversation, for the model's later turns}, and once
+    {"timing": seconds each step took before he spoke}, for the server to report."""
+    started = time.perf_counter()
+    timing: dict[str, float] = {}
+
+    async def timed(step: str, work: Any) -> Any:
+        t = time.perf_counter()
+        try:
+            return await work
+        finally:
+            timing[step] = round(time.perf_counter() - t, 2)
+
+    async def nothing() -> None:
+        return None
+
     now = datetime.now(KAMPALA)
-    car_id, car = await tools.load_car(user_id)
-    ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
     asked = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
+    about_him = mode == "stage" and recall.about_himself(asked)
+    stage = mode == "stage"
+    # Everything he needs before speaking, fetched at once: their car, the car they just named,
+    # the articles for a symptom question, and (not on stage) their earlier conversations.
+    (car_id, car), named, articles, memories = await asyncio.gather(
+        timed("car", tools.load_car(user_id)),
+        timed("their_car", their_car.their_car(asked) if mode == "app" and user_id else nothing()),
+        timed("search", nothing() if about_him else recall.passages_for(asked, timing)),
+        timed("memories", nothing() if stage else memory.memories(user_id)),
+    )
+    ctx = tools.Context(user_id=user_id, now=now, car=car, car_id=car_id)
     # Their car, saved as soon as they name it (not on stage: the audience's cars aren't Noah's).
-    if mode == "app" and user_id and (named := await their_car.their_car(asked)) and not _same(named, car):
+    if named and not _same(named, car):
         outcome = await tools.run("remember_car", json.dumps(named), ctx)
         car = ctx.car
         if outcome.card:
             yield {"card": outcome.card}
         if outcome.memo:
             yield {"memo": outcome.memo}
-    about_him = mode == "stage" and recall.about_himself(asked)
-    articles = None if about_him else await recall.passages_for(asked)
+    timing["prepared"] = round(time.perf_counter() - started, 2)
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
@@ -74,7 +98,7 @@ async def reply(
                 car,
                 now,
                 # On stage, his private conversations with Noah stay private.
-                None if mode == "stage" else await memory.memories(user_id),
+                memories,
                 articles,
                 stage=mode == "stage",
             ),
@@ -82,24 +106,36 @@ async def reply(
         *history,
     ]
 
+    def say(words: str) -> list[dict[str, Any]]:
+        """His words as events, the first time with how long he took to start."""
+        if "first_words" in timing:
+            return [{"delta": words}]
+        timing["first_words"] = round(time.perf_counter() - started, 2)
+        return [{"timing": timing}, {"delta": words}]
+
     spoken = Unbracketed()
     gate = SpeechGate()  # only words meant for the person are said
     for _ in range(MAX_TOOL_ROUNDS):
         said = ""
         calls: list[llm.ToolCall] = []
         async for kind, value in chain.turn(messages, tools.SCHEMAS):
+            if "first_token" not in timing:
+                timing["first_token"] = round(time.perf_counter() - started, 2)
             if kind == "text":
                 said += value
                 if words := gate.feed(spoken(value)):
-                    yield {"delta": words}
+                    for event in say(words):
+                        yield event
             else:
                 calls = value
         if not calls:
             if words := gate.flush():
-                yield {"delta": words}
+                for event in say(words):
+                    yield event
             return
         if words := gate.drop():
-            yield {"delta": words}
+            for event in say(words):
+                yield event
         messages.append(
             {
                 "role": "assistant",

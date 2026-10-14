@@ -46,8 +46,8 @@ async def ask(question: str) -> tuple[str, list[dict], float | None]:
     real = turn.tools.run
     real_recall = recall.passages_for
 
-    async def recording_recall(text: str):
-        block = await real_recall(text)
+    async def recording_recall(text: str, timing: dict | None = None):
+        block = await real_recall(text, timing)
         if block:
             calls.append({"tool": "prefetch", "arguments": text, "result": block})
         return block

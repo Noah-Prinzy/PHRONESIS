@@ -52,6 +52,14 @@ def test_streams_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     assert got == [{"delta": "Hello Noah."}, "[DONE]"]
 
 
+def test_reports_where_the_time_went_as_a_comment_clients_skip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm, "stream_turn", fake_models({"main": ["One sentence only."]}))
+    text = ask()
+    timing = next(line for line in text.splitlines() if line.startswith(": timing "))
+    assert {"prepared", "first_token", "first_words"} <= set(json.loads(timing[len(": timing ") :]))
+    assert text.index(": timing") < text.index('"delta"')
+
+
 def test_falls_back_when_the_main_model_fails_before_speaking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -40,7 +40,7 @@ def worth_searching(text: str) -> bool:
     return len(text.split()) >= MIN_WORDS and bool(SYMPTOM.search(text)) and not LOOKUP.search(text)
 
 
-async def passages_for(text: str) -> str | None:
+async def passages_for(text: str, timing: dict[str, float] | None = None) -> str | None:
     """The best article passages for what the person just said, as a block for his prompt, or
     None if it isn't that kind of question or nothing was found."""
     if not worth_searching(text):
@@ -48,7 +48,7 @@ async def passages_for(text: str) -> str | None:
     try:
         pool = await db.pool()
         async with pool.acquire() as conn:
-            found = await search.search_knowledge(conn, text, limit=HOW_MANY)
+            found = await search.search_knowledge(conn, text, limit=HOW_MANY, timing=timing)
     except Exception as err:  # noqa: BLE001 - no database or embedder must never stop a reply
         print(f"recall: skipped, {err}")
         return None

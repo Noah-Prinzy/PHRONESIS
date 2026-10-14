@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Literal
@@ -19,6 +20,8 @@ from phronesis.senses.observe import MIME_TYPES as SHOWABLE
 from phronesis.senses.observe import ObserveError, observe
 from phronesis.voice.stt import HearingError, transcribe
 from phronesis.voice.tts import VoiceError, synthesize
+
+log = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
@@ -74,6 +77,12 @@ async def chat(req: ChatRequest) -> StreamingResponse:
     async def events() -> AsyncIterator[str]:
         try:
             async for event in reply(history, req.name, req.user_id, req.mode):
+                if "timing" in event:
+                    # An SSE comment: clients skip it; it shows where the time before his
+                    # first words went, on any host, without its logs.
+                    yield f": timing {json.dumps(event['timing'])}\n\n"
+                    log.info("timing %s", event["timing"])
+                    continue
                 yield sse(event)
         except ModelError as err:
             yield sse({"error": str(err)})
