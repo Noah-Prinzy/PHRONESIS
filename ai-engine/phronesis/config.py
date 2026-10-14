@@ -43,8 +43,12 @@ class Settings(BaseSettings):
     # model's whole output limit (over 100,000 tokens) against the account's credit, and
     # refuses the request (402) when the credit is low.
     model_max_tokens: int = 1500
-    # Hearing you: Gemini models that listen to the recording, straight from Google with a
-    # Google AI Studio key (free tier). All are asked at once; the first answer wins.
+    # His voice: Voxtral TTS (Mistral's key) for the Voxtral voices; see phronesis/voice/voices.py.
+    voice_model: str = "voxtral-mini-tts-2603"
+    # Hearing you: Voxtral transcription first (about half a second, Mistral's key); if it
+    # fails, Gemini models that listen to the recording, straight from Google with a Google AI
+    # Studio key (free tier), all asked at once, the first answer winning. Empty: Gemini only.
+    voxtral_hearing_model: str = "voxtral-mini-2602"
     google_ai_api_key: str = ""
     hearing_models: Annotated[list[str], NoDecode] = [
         "gemini-3.5-flash-lite",

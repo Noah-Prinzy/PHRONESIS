@@ -1,6 +1,7 @@
 /**
  * The voices he can speak in. The ids are the engine's (ai-engine/phronesis/voice/voices.py),
- * which maps each to a Microsoft voice.
+ * which maps each to a Mistral Voxtral voice or a Microsoft one. Each has a preview clip in
+ * frontend/web/public/voices.
  */
 export interface VoiceOption {
   id: string
@@ -10,10 +11,12 @@ export interface VoiceOption {
   recommended?: boolean
 }
 
-export const DEFAULT_VOICE = 'ryan'
+export const DEFAULT_VOICE = 'oliver'
 
 export const VOICES: VoiceOption[] = [
-  { id: 'ryan', name: 'Ryan', accent: 'British', manner: 'friendly', recommended: true },
+  { id: 'oliver', name: 'Oliver', accent: 'British', manner: 'calm', recommended: true },
+  { id: 'paul', name: 'Paul', accent: 'American', manner: 'confident' },
+  { id: 'ryan', name: 'Ryan', accent: 'British', manner: 'friendly' },
   { id: 'thomas', name: 'Thomas', accent: 'British', manner: 'calm' },
   { id: 'chilemba', name: 'Chilemba', accent: 'Kenyan', manner: 'clear' },
   { id: 'elimu', name: 'Elimu', accent: 'Tanzanian', manner: 'relaxed' },

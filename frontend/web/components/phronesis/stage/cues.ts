@@ -21,8 +21,8 @@ const SCENES: Record<Scene, Cue[]> = {
   // How he works: hearing → thinking → knowledge, and thinking → speaking.
   how: [
     {
-      show: { kind: "microphone", label: "Hearing", sub: "your voice · Gemini Flash-Lite", position: [-3, -0.1, 0] },
-      words: /\b(hear|hears|heard|hearing|listen\w*|microphone|mic|recording|flash-lite|speech recognition)\b/i,
+      show: { kind: "microphone", label: "Hearing", sub: "your voice · Voxtral", position: [-3, -0.1, 0] },
+      words: /\b(hear|hears|heard|hearing|listen\w*|microphone|mic|recording|flash-lite|voxtral|speech recognition)\b/i,
     },
     {
       show: { kind: "brain", label: "Thinking", sub: "Mistral Small 4", position: [-1, 0.25, -0.4] },
@@ -36,8 +36,8 @@ const SCENES: Record<Scene, Cue[]> = {
       from: "Thinking",
     },
     {
-      show: { kind: "speaker", label: "Speaking", sub: "Andrew neural voice", position: [3, 0, 0], scale: 0.9 },
-      words: /\b(speak\w*|my voice|andrew|aloud|captions?)\b/i,
+      show: { kind: "speaker", label: "Speaking", sub: "Voxtral · Mistral", position: [3, 0, 0], scale: 0.9 },
+      words: /\b(speak\w*|my voice|text-to-speech|aloud|captions?)\b/i,
       from: "Thinking",
     },
   ],

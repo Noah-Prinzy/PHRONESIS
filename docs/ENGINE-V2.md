@@ -198,7 +198,16 @@ ai-engine/training/   dataset generation and fine-tune jobs
 2. **Done, 13 October. Skeleton:** the new layout, the Mistral provider and the fallback chain, with the tools
    carried over. Contract tests check every endpoint still answers as before. Run the evals
    with Mistral Large and Small, and tune the persona until he looks things up.
-3. **Voice:** Voxtral speaking and hearing, with fallbacks.
+3. **Done, 14 October. Voice:** Voxtral speaking and hearing, with fallbacks.
+   - Speaking: Voxtral has 10 preset voices (American Paul, British Oliver and Jane) and no
+     African accents, so Oliver (British, calm) is the new default and Paul is added; the
+     Kenyan, Tanzanian, Nigerian and South African voices stay Microsoft's. Each voice's backup
+     is on the other service (edge-tts rate-limited us twice while testing). About 1.4-3 s a
+     sentence, like Microsoft.
+   - Hearing: Voxtral transcription (`voxtral-mini-2602`, primed with up to 100 single words:
+     place names and car words) in about 0.5-0.8 s, Gemini after it if it fails. On clean
+     speech it's word-perfect; Ugandan English is still to be measured with
+     `evals/run_hearing.py` on real recordings (put them in `evals/hearing/`, git-ignored).
 4. **Graph:** tables, building it from the existing tables, extraction from the articles, the
    graph-aware lookup, then the eval comparison.
 5. **Fine-tune:** generate the dataset, fine-tune Ministral, compare.
