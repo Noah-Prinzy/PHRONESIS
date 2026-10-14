@@ -87,8 +87,9 @@ SCHEMAS = [
     _fn(
         "car_facts",
         "Facts about a car model: its specs by generation (engines, gearboxes, drive, size, weight, "
-        "years made), what kind of car it is, where it was built, and a short summary. Give the year "
-        "when you know it, to get that generation's specs. Look it up before stating specs or history.",
+        "years made), what kind of car it is, where it was built, a short summary, and which other "
+        "cars share its engines (so engine parts fit both). Give the year when you know it, to get "
+        "that generation's specs. Look it up before stating specs or history, or which parts fit.",
         {
             "make": {"type": "string", "description": "e.g. Toyota"},
             "model": {"type": "string", "description": "e.g. Wish"},

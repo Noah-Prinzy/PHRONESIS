@@ -207,3 +207,46 @@ async def explore(
             if c in by_id
         ],
     }
+
+
+async def shared_engines(
+    conn: asyncpg.Connection, make: str | None, model: str, year: int | None
+) -> list[dict[str, Any]]:
+    """The other cars built with the same engines as theirs (car -> generation -> engine ->
+    other cars), from the car tables. In Uganda that's which engine parts fit: a 1NZ-FE part
+    from a Vitz fits a Premio's 1NZ-FE. Their generation if the year is known, else the model's."""
+    rows = await conn.fetch(
+        """with mine as (
+             select g.id from kg_node g
+             where g.kind = 'generation' and g.props->>'model' ilike $1
+               and ($2::text is null or g.props->>'make' ilike $2)
+               and ($3::int is null or $3 between (g.props->>'year_from')::int
+                                          and coalesce((g.props->>'year_to')::int, 9999)))
+           select en.name as engine, en.props->>'size' as size,
+                  array_agg(distinct (o.props->>'make') || ' ' || (o.props->>'model')) as cars
+           from kg_edge e1
+           join kg_node en on en.id = e1.dst
+           join kg_edge e2 on e2.dst = en.id and e2.rel = 'uses_engine'
+           join kg_node o on o.id = e2.src
+           where e1.rel = 'uses_engine' and e1.src in (select id from mine)
+             and o.props->>'model' not ilike $1
+           group by en.name, en.props->>'size'
+           order by en.name""",
+        model.strip(),
+        make.strip() if make else None,
+        year,
+    )
+    # The cars most sold here first: those are where the parts are.
+    counts = {
+        r["car"]: r["n"]
+        for r in await conn.fetch("select make || ' ' || model as car, count(*) as n from listing group by 1")
+    }
+    return [
+        {
+            "engine": r["engine"],
+            "size": r["size"],
+            "also_in": sorted(r["cars"], key=lambda car: (-counts.get(car, 0), car))[:10],
+        }
+        for r in rows
+        if r["cars"]
+    ]

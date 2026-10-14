@@ -227,7 +227,15 @@ ai-engine/training/   dataset generation and fine-tune jobs
      nuance (fast clicking means a weak battery; the facts pointed at the starter).
    - So the facts are kept out of the passages looked up before he answers
      (`GRAPH_IN_PROMPT=false`), and given to him when he searches mid-conversation
-     (search_knowledge). Next: merge split symptoms, fewer and sharper facts, and use the graph
+     (search_knowledge).
+   - Merging same-meaning names: a model proposes groups among close names, then Mistral Large
+     checks every join alone, yes or no (proposals alone were wrong about a third of the time).
+     With 4 sharper facts the fix was named 7/12 (9/12 without), still not better, so they stay
+     out of his prompt.
+   - Where the graph does pay: shared engines. car_facts now follows car -> generation -> engine
+     -> other cars (exact, from the car tables), most-sold first: a 2010 Premio's 1NZ-FE is also
+     in the Fielder, Vitz, Sienta, IST, Probox... which is which engine parts fit, and where to
+     look for them at Kisekka. Next: merge split symptoms, fewer and sharper facts, and use the graph
      where a chain matters: fault -> repair -> garage skill for recommend_garage, and part ->
      place on the car for the hologram.
 5. **Fine-tune:** generate the dataset, fine-tune Ministral, compare.

@@ -10,6 +10,8 @@ from typing import Any
 
 import asyncpg
 
+from phronesis.knowledge.graph import retrieve as graph
+
 # Listings older than this don't count: prices move.
 FRESH = timedelta(days=30)
 # Around the year he's asked about, how far either side to look.
@@ -249,6 +251,17 @@ async def car_facts(
     if article:
         out["summary"] = _intro(article["content"])
         out["summary_source"] = article["source_url"]
+    try:
+        shared = await graph.shared_engines(conn, make, model, year)
+    except asyncpg.UndefinedTableError:  # the graph isn't built on this database yet
+        shared = []
+    if shared:
+        out["same_engine_in"] = shared
+        out["same_engine_note"] = (
+            "Other cars built with the same engine: engine parts (filters, plugs, belts, gaskets, "
+            "sensors) for that engine fit both, which widens where to find them. Body, brake and "
+            "suspension parts don't follow the engine."
+        )
     return out
 
 
