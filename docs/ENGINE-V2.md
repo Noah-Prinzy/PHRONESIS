@@ -35,16 +35,31 @@ available on the same key.
 | Mistral Medium 3.5 | 13/16 | 15/16 | 3/3 | 19/19 | 3.5 s |
 | Mistral Large 4 | 9/16 | 9/16 | 3/3 | 19/19 | 31 s (7 empty answers) |
 
-Large 3 is the main model: it ties Small 4 on these single questions but is the stronger model
-for long conversations and the stage. Large 4 isn't usable for him yet (it said nothing to 7 of
+These single questions can't separate Large 3 from Small 4; the conversation eval below decides. Large 4 isn't usable for him yet (it said nothing to 7 of
 19 questions). On the stage, warm, he starts speaking in 1.2–2.3 s.
+
+### The conversation eval (`evals/run_conversations.py`, 7 conversations, 14 October)
+
+Booking a garage from a diagnosis, remembering the car, follow-ups about the same model,
+holding back when nothing's wrong, staying firm about danger, and the stage.
+
+| Model | Conversations fully right | Turns fully right | First word (median) | Requests a minute (our plan) |
+|---|---|---|---|---|
+| **Mistral Small 4** | 11/14 (last two runs) | 35/38 | 1.7–2.2 s | 100 |
+| Mistral Large 3 (paced to its limit) | 10/14 | 34/38 | 2.7–3.2 s | 15 |
+| Mistral Medium 3.5 | 5/7 | 14/19 | 3.0 s | |
+
+**Small 4 is the main model.** It ties Large 3 on quality, starts sooner, and Large 3 is
+limited to 15 requests a minute, which a stage with an audience exceeds (unpaced, 4 of its 19
+turns were refused). The eval also found, and the engine now fixes, that every model skipped
+saving the car when it came with a problem, and that he never named audience members on stage.
 
 ## 1. Models
 
 The chain of models, each tried when the one before fails before saying anything:
 
-1. **`mistral-large-2512`** (Mistral Large 3, Mistral's API): the main model.
-2. **`mistral-small-2603`** (Mistral Small 4, Mistral's API): cheaper, for when Large is overloaded.
+1. **`mistral-small-2603`** (Mistral Small 4, Mistral's API): the main model.
+2. **`mistral-large-2512`** (Mistral Large 3, Mistral's API): for when Small is busy.
 3. **`google/gemma-4-31b-it`** (OpenRouter): covers Mistral being down. It needs OpenRouter credit.
 4. **`google:gemma-4-26b-a4b-it`** (Google AI Studio, free): the last resort.
 

@@ -20,20 +20,22 @@ class Settings(BaseSettings):
     database_url: str = ""
     # The model he thinks with is one setting. A model may name its provider in front
     # ("openrouter:google/gemma-4-31b-it"); a bare name goes to model_provider. Each provider
-    # has its own key (phronesis/llm/providers.py).
+    # has its own key (phronesis/llm/providers.py). Mistral Small 4: in the conversation eval
+    # (14 October) it tied Large 3 on quality, starts speaking sooner (about 2 s) and is
+    # allowed 100 requests a minute on our plan to Large's 15.
     model_provider: str = "mistral"
-    model_name: str = "mistral-large-2512"
+    model_name: str = "mistral-small-2603"
     mistral_api_key: str = ""
     # OpenRouter's key was MODEL_API_KEY when OpenRouter was the only provider; both names work.
     openrouter_api_key: str = Field(
         default="", validation_alias=AliasChoices("OPENROUTER_API_KEY", "MODEL_API_KEY")
     )
     # Tried in order when the one before fails before saying anything. Comma-separated in .env.
-    # Mistral Small covers Large being overloaded; Gemma on OpenRouter covers Mistral being down
+    # Mistral Large 3 covers Small being busy; Gemma on OpenRouter covers Mistral being down
     # (it needs OpenRouter credit); Google's free Gemma comes last: on 12 October it took
     # 7-34 s to start speaking and allowed only a few turns a minute.
     fallback_models: Annotated[list[str], NoDecode] = [
-        "mistral-small-2603",
+        "mistral-large-2512",
         "openrouter:google/gemma-4-31b-it",
         "google:gemma-4-26b-a4b-it",
     ]
