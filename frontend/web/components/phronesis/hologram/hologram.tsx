@@ -73,7 +73,7 @@ export function Hologram({
     scene?.setSteps(card.steps)
   }, [scene, card])
 
-  // The car he's showing in its own shape, when one has been made for its generation.
+  // The car he's showing in its own shape, else its kind's, else the default real car.
   const make = card.car?.make
   const model = card.car?.model
   const year = card.car?.year
@@ -86,7 +86,7 @@ export function Hologram({
       .then((shape) => {
         if (current) void scene.setShape(shape)
       })
-      .catch(() => {})
+      .catch(() => current && void scene.setShape(null))
     return () => {
       current = false
     }

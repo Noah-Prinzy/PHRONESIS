@@ -144,6 +144,15 @@ interface Dims {
   length: number
   height: number
 }
+// The shape drawn when their car has none of its own and none of its kind: the Premio, the
+// commonest car here. The old drawn stand-in car is never shown; its measurements are kept as
+// the scale everything else is placed against.
+const DEFAULT_SHAPE: CarShape = {
+  url: "/cars/toyota-premio-second-generation-t260.glb",
+  wheels: { axleFront: 1.377, axleRear: -1.314, halfTrack: 0.648 },
+  front: 1,
+  lengthM: 4.565,
+}
 const STAND_IN: Dims = { axleF: AXLE, axleR: -AXLE, track: TRACK, wheelR: WHEEL_R, length: 4.57, height: 1.41 }
 
 /** Where each close-up looks from and at, scaled to the car (tuned on the stand-in saloon). */
@@ -351,8 +360,8 @@ export class HologramScene {
 
   private buildCar() {
     const upright = new THREE.Euler(Math.PI / 2, 0, 0)
-    this.part(bodyGeometry(), v(0, 0, 0), null, EMERALD, "body")
-    this.part(cabinGeometry(), v(0, 0, 0), null, EMERALD, "body")
+    this.part(bodyGeometry(), v(0, 0, 0), null, EMERALD, "body").holder.visible = false
+    this.part(cabinGeometry(), v(0, 0, 0), null, EMERALD, "body").holder.visible = false
     for (const [x, z] of [
       [AXLE, TRACK],
       [AXLE, -TRACK],
@@ -360,7 +369,11 @@ export class HologramScene {
       [-AXLE, -TRACK],
     ]) {
       const role = `wheel:${x},${z}`
-      this.part(new THREE.TorusGeometry(WHEEL_R - 0.08, 0.085, 14, 40), v(x, WHEEL_R, z), null, EMERALD, role, { opacity: 0.6, edges: 0.35, spins: true })
+      this.part(new THREE.TorusGeometry(WHEEL_R - 0.08, 0.085, 14, 40), v(x, WHEEL_R, z), null, EMERALD, role, {
+        opacity: 0.6,
+        edges: 0.35,
+        spins: true,
+      }).holder.visible = false
       this.part(
         new THREE.CylinderGeometry(WHEEL_R - 0.12, WHEEL_R - 0.12, 0.04, 5, 1, true),
         v(x, WHEEL_R, z + (z > 0 ? 0.05 : -0.05)),
@@ -368,7 +381,7 @@ export class HologramScene {
         EMERALD,
         role,
         { opacity: 0.3, edges: 0.4, spins: true }
-      )
+      ).holder.visible = false
     }
     // The brake kit sits inside whichever wheel he opens.
     this.car.add(this.brakeKit)
@@ -600,18 +613,20 @@ export class HologramScene {
   }
 
   /**
-   * Their car's own shape (or null for the stand-in). Close-ups, the brake and engine
+   * Their car's own shape (null: the default real car). Close-ups, the brake and engine
    * kits and the labels move to fit it: its wheels, length and height.
    */
-  async setShape(shape: CarShape | null) {
-    if ((shape?.url ?? null) === this.shapeUrl) return
-    let geometry: THREE.BufferGeometry | null = null
-    if (shape) {
-      const gltf = await new GLTFLoader().loadAsync(shape.url).catch(() => null)
-      const mesh = gltf ? findMesh(gltf.scene) : null
-      if (!mesh) return // no shape after all: keep what's there
-      geometry = toFloat(mesh)
+  async setShape(wanted: CarShape | null) {
+    let shape = wanted ?? DEFAULT_SHAPE
+    if (shape.url === this.shapeUrl) return
+    let gltf = await new GLTFLoader().loadAsync(shape.url).catch(() => null)
+    if (!gltf && shape !== DEFAULT_SHAPE && !this.shapeUrl) {
+      shape = DEFAULT_SHAPE
+      gltf = await new GLTFLoader().loadAsync(shape.url).catch(() => null)
     }
+    const mesh = gltf ? findMesh(gltf.scene) : null
+    if (!mesh) return // no shape after all: keep what's there
+    const geometry = toFloat(mesh)
     // Out with the old shape.
     for (const p of this.parts.filter((p) => p.holder.parent === this.shape)) {
       this.shape.remove(p.holder)
@@ -621,15 +636,7 @@ export class HologramScene {
       p.line.material.dispose()
     }
     this.parts = this.parts.filter((p) => p.holder.parent !== null)
-    this.shapeUrl = shape?.url ?? null
-
-    const standIn = this.parts.filter((p) => p.holder.parent === this.car && (p.role === "body" || p.role.startsWith("wheel:")))
-    if (!shape || !geometry) {
-      standIn.forEach((p) => (p.holder.visible = true))
-      this.fit(STAND_IN)
-      return
-    }
-    standIn.forEach((p) => (p.holder.visible = false))
+    this.shapeUrl = shape.url
     // Front towards +x, as everything else here assumes.
     if (shape.front < 0) geometry.rotateY(Math.PI)
     geometry.computeBoundingBox()

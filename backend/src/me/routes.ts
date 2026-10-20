@@ -98,12 +98,12 @@ me.put('/phone', async (c) => {
 })
 
 // The 3D shape of a car (?make=&model=&year=), for his hologram: the generation its
-// year belongs to (the newer where two overlap), else the model's newest shape.
+// year belongs to (the newer where two overlap), else the model's newest shape. Never
+// nothing: with no match it's the Premio's, so no client draws a made-up car.
 me.get('/shape', async (c) => {
   const make = c.req.query('make') ?? ''
   const model = c.req.query('model') ?? ''
   const year = Number(c.req.query('year')) || null
-  if (!model) return c.json({ shape: null })
   // Best first: its own generation (or, without a year, its newest); then the shape of
   // its body type (an SUV for a Harrier); then another generation of the same model.
   const [shape] = await sql!`
@@ -125,6 +125,9 @@ me.get('/shape', async (c) => {
       union all
       select own.file, own.wheels, own.front, own.length_m, own.photo_author, own.photo_license, own.photo_page,
              own.generation, null, 3, own.year_from from own
+      union all
+      select file, wheels, front, length_m, photo_author, photo_license, photo_page, generation, 'car', 4, 0
+      from car_shape where file = 'toyota-premio-second-generation-t260.glb'
     ) best order by rank, year_from desc limit 1`
   if (!shape) return c.json({ shape: null })
   return c.json({
