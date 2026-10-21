@@ -191,7 +191,8 @@ export function Tray({
               type="button"
               onClick={() => onRemove(item.id)}
               aria-label={`${t.remove} ${t.kinds[item.kind].toLowerCase()}`}
-              className="absolute -top-2.5 -right-2.5 flex size-6 items-center justify-center bg-foreground text-background"
+              // Small to look at, thumb-sized to tap.
+              className="absolute -top-2.5 -right-2.5 flex size-6 items-center justify-center bg-foreground text-background before:absolute before:-inset-2.5 before:content-['']"
             >
               <RiCloseLine className="size-3.5" />
             </button>
