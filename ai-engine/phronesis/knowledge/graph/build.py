@@ -4,6 +4,7 @@ again after every data run:
     python -m uv run python -m phronesis.knowledge.graph.build              # everything
     python -m uv run python -m phronesis.knowledge.graph.build --limit 20   # try 20 passages
     python -m uv run python -m phronesis.knowledge.graph.build --kinds part,diagnosis
+    python -m uv run python -m phronesis.knowledge.graph.build --skip-extract --consolidate --join-kinds part
 
 1. tables:  makes, models, generations, engines and garage skills, from the car tables
 2. extract: passages read by a language model for parts, symptoms, faults and repairs
@@ -51,6 +52,7 @@ async def main() -> None:
     parser.add_argument("--limit", type=int, help="read at most this many passages")
     parser.add_argument("--skip-extract", action="store_true", help="don't read passages")
     parser.add_argument("--consolidate", action="store_true", help="also join same-meaning names (model)")
+    parser.add_argument("--join-kinds", default=",".join(consolidate.KINDS), help="node kinds to consolidate")
     args = parser.parse_args()
 
     pool = await asyncpg.create_pool(settings.database_url, min_size=1, max_size=extract.CONCURRENCY + 2)
@@ -60,7 +62,7 @@ async def main() -> None:
         print("extract:", await extract.run(pool, args.kinds.split(","), args.limit))
     print("embedded nodes:", await embed_nodes(pool))
     if args.consolidate:
-        print("consolidated:", await consolidate.run(pool))
+        print("consolidated:", await consolidate.run(pool, tuple(args.join_kinds.split(","))))
     stats = await pool.fetch("select kind, count(*) from kg_node group by 1 order by 2 desc")
     links = await pool.fetch("select rel, count(*) from kg_edge group by 1 order by 2 desc")
     print("nodes:", ", ".join(f"{r['kind']} {r['count']}" for r in stats))

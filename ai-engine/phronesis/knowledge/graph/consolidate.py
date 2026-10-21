@@ -163,34 +163,50 @@ async def same(client: httpx.AsyncClient, kind: str, a: str, b: str, pace: Pace)
     raise RuntimeError("Mistral kept refusing (rate limit or outage)")
 
 
-async def run(pool: asyncpg.Pool, kinds: tuple[str, ...] = ("symptom", "fault", "repair", "system", "part")) -> dict[str, int]:
+KINDS = ("symptom", "fault", "repair", "system", "part")
+
+
+async def run(pool: asyncpg.Pool, kinds: tuple[str, ...] = KINDS) -> dict[str, int]:
     """Judge every cluster of close nodes and fold each group of same-meaning names into one."""
     if not settings.mistral_api_key:
         raise RuntimeError("Consolidating the graph needs MISTRAL_API_KEY")
     merged: dict[str, int] = {}
     pace = Pace(60_000)
-    async with pool.acquire() as conn, httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
+    # A fresh connection after each long round of judging: a hosted database (Neon) drops
+    # one that sits idle that long.
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
         for kind in kinds:
-            merged[kind] = 0
-            groups_of = await asyncio.gather(*(judge(client, kind, c, pace) for c in await clusters(conn, kind)))
-            by_name = {r["name"]: r["id"] for r in await conn.fetch("select id, name from kg_node where kind = $1", kind)}
-            gone: set[int] = set()
-            for groups in groups_of:
-                for group in groups:
-                    ids = [by_name[n] for n in dict.fromkeys(group) if n in by_name and by_name[n] not in gone]
-                    if len(ids) < 2:
-                        continue
-                    count = await links(conn, ids)
-                    keep = max(ids, key=lambda i: count.get(i, 0))
-                    names = {v: k for k, v in by_name.items()}
-                    for drop in ids:
-                        if drop == keep:
-                            continue
-                        if not await same(client, kind, names[keep], names[drop], pace):
-                            print(f"  {kind}: kept apart: {names[keep]} / {names[drop]}")
-                            continue
-                        print(f"  {kind}: joined: {names[keep]} <= {names[drop]}")
-                        await join(conn, keep, drop)
-                        gone.add(drop)
-                        merged[kind] += 1
+            async with pool.acquire() as conn:
+                found = await clusters(conn, kind)
+            groups_of = await asyncio.gather(*(judge(client, kind, c, pace) for c in found))
+            async with pool.acquire() as conn:
+                merged[kind] = await join_groups(conn, client, kind, groups_of, pace)
     return merged
+
+
+async def join_groups(
+    conn: asyncpg.Connection, client: httpx.AsyncClient, kind: str, groups_of: list[list[list[str]]], pace: Pace
+) -> int:
+    """Fold each judged group into one node, each join checked once more on its own."""
+    joined = 0
+    by_name = {r["name"]: r["id"] for r in await conn.fetch("select id, name from kg_node where kind = $1", kind)}
+    names = {v: k for k, v in by_name.items()}
+    gone: set[int] = set()
+    for groups in groups_of:
+        for group in groups:
+            ids = [by_name[n] for n in dict.fromkeys(group) if n in by_name and by_name[n] not in gone]
+            if len(ids) < 2:
+                continue
+            count = await links(conn, ids)
+            keep = max(ids, key=lambda i: count.get(i, 0))
+            for drop in ids:
+                if drop == keep:
+                    continue
+                if not await same(client, kind, names[keep], names[drop], pace):
+                    print(f"  {kind}: kept apart: {names[keep]} / {names[drop]}")
+                    continue
+                print(f"  {kind}: joined: {names[keep]} <= {names[drop]}")
+                await join(conn, keep, drop)
+                gone.add(drop)
+                joined += 1
+    return joined
