@@ -45,7 +45,7 @@ async def _edge(text: str, name: str) -> bytes:
 async def _voxtral(text: str, name: str) -> bytes:
     if not settings.mistral_api_key:
         raise VoiceError("Voxtral: no MISTRAL_API_KEY is set")
-    body = {"model": settings.voice_model, "input": text, "voice": name, "response_format": "mp3"}
+    body = {"model": settings.voice_model, "input": text, "voice_id": name, "response_format": "mp3"}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5)) as client:
             res = await client.post(

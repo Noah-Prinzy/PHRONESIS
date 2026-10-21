@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # refuses the request (402) when the credit is low.
     model_max_tokens: int = 1500
     # His voice: Voxtral TTS (Mistral's key) for the Voxtral voices; see phronesis/voice/voices.py.
-    voice_model: str = "voxtral-mini-tts-2603"
+    voice_model: str = "voxtral-mini-tts-3"
     # Hearing you: Voxtral transcription first (about half a second, Mistral's key); if it
     # fails, Gemini models that listen to the recording, straight from Google with a Google AI
     # Studio key (free tier), all asked at once, the first answer winning. Empty: Gemini only.
