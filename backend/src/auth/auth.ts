@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { expo } from '@better-auth/expo'
 import { emailOTP, phoneNumber } from 'better-auth/plugins'
 import { Pool } from 'pg'
 import { env } from '../env.js'
@@ -14,7 +15,8 @@ export const auth = betterAuth({
   baseURL: env.backendUrl,
   secret: env.authSecret,
   database: new Pool({ connectionString: env.databaseUrl }),
-  trustedOrigins: env.webOrigins,
+  // The web apps, and the phone app by its scheme (Expo Go's exp:// too, while developing).
+  trustedOrigins: [...env.webOrigins, 'phronesis://', ...(env.demoCodes ? ['exp://'] : [])],
   user: {
     // The voice they chose for him; theirs to change (onboarding, Account).
     additionalFields: { voice: { type: 'string', required: false, input: true } },
@@ -23,6 +25,8 @@ export const auth = betterAuth({
     ? { google: { clientId: env.google.clientId, clientSecret: env.google.clientSecret } }
     : {},
   plugins: [
+    // The phone app: it has no cookies of its own, so this hands them over (see @better-auth/expo).
+    expo(),
     emailOTP({
       otpLength: 6,
       expiresIn: 300,
