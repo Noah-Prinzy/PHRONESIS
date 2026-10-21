@@ -138,3 +138,23 @@ closes it with focus returned to its button; Esc closes one layer at a time; the
 - **Drag to dismiss** for bottom sheets (Base UI's Drawer supports swipe); until then they have no grab handle,
   on purpose, so they don't promise a gesture they lack.
 - At 375 px the email field and its "Send code" button share a row, so a long address scrolls inside the field.
+
+## Part 3: the phone app (first test build)
+
+`frontend/mobile/App.tsx` now carries the brief to Android: the same room, his greeting word by word
+(380 ms per word, decelerating), the suggestions rising in after it, a breathing voice line at the thumb that
+lifts with a light haptic on press, safe-area insets, 48 dp targets, `AccessibilityInfo` reduced motion (all
+motion off), and the splash held until the fonts load so the first frame is the finished room. It reads only
+`/health` from production (through `phronesis-web.vercel.app`); talking needs sign-in on Expo (Better Auth's
+Expo client), which is the next build.
+
+Building the APK locally on Windows (no Expo account needed):
+
+```bash
+cd frontend/mobile && CI=1 npx expo prebuild --platform android --no-install
+subst P: <repo root>        # the worktree path is too deep for the NDK's 260-character limit
+cd /p/frontend/mobile/android && ./gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+The APK lands in `android/app/build/outputs/apk/release/app-release.apk`, signed with the debug key (fine for
+testing, not for the Play Store).
