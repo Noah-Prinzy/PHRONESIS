@@ -21,12 +21,15 @@ export function Hologram({
   live,
   speaking,
   frame,
+  leaving = false,
 }: {
   card: HologramCard
   step: number
   live: boolean
   speaking: boolean
   frame: { dx: number; dy: number }
+  /** Put away: it fades out while the room comes back. */
+  leaving?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -124,10 +127,11 @@ export function Hologram({
   return (
     <div
       ref={box}
+      data-leaving={leaving}
       aria-label={en.cards.hologram}
       role="img"
       // The room itself: always dark, in either theme, because the hologram is light in a dark room.
-      className="ph-hologram fixed inset-0 z-0 touch-none bg-[#030807] bg-[radial-gradient(90%_60%_at_50%_80%,rgb(47_211_154/0.12),transparent_70%)] text-white"
+      className="ph-hologram ph-fade-in fixed inset-0 z-0 touch-none transition-opacity duration-250 ease-out data-[leaving=true]:pointer-events-none data-[leaving=true]:opacity-0 bg-[#030807] bg-[radial-gradient(90%_60%_at_50%_80%,rgb(47_211_154/0.12),transparent_70%)] text-white"
     >
       <canvas ref={canvas} className="block size-full" aria-label={en.cards.hologramHint} />
       {/* A soft darkening from the bottom of the screen, so his words read over the car; no edge anywhere. */}

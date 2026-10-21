@@ -181,6 +181,21 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
   // or he shows something new. `from` is how many sentences he'd said when it arrived; `done` once
   // that reply is over, so it rests on its last step.
   const [holo, setHolo] = useState<{ card: Extract<Card, { type: "hologram" }>; from: number; done: boolean } | null>(null)
+  // Putting the car away: it fades out over the room for a moment before it's gone.
+  const [holoLeaving, setHoloLeaving] = useState(false)
+  const holoRef = useRef(holo)
+  useEffect(() => {
+    holoRef.current = holo
+  })
+  const putAway = useCallback(() => {
+    const gone = holoRef.current
+    setHoloLeaving(true)
+    window.setTimeout(() => {
+      // A new one he's shown meanwhile stays.
+      setHolo((now) => (now === gone ? null : now))
+      setHoloLeaving(false)
+    }, 300)
+  }, [])
   const stage = useRef<HTMLElement>(null)
   const day = usePartOfDay()
   // One short hello that fits how you arrived: from sign-up, back to an unfinished conversation,
@@ -448,7 +463,7 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
   const lastUser = [...history].reverse().find((t) => t.role === "user")
 
   // On the car: his hologram fills the room and everything else floats over it.
-  const onCar = holo !== null
+  const onCar = holo !== null && !holoLeaving
   const floatingCard = cards.some((c) => c.type === "finding" || c.type === "garage" || c.type === "booking")
   // The car sits in the space left free: left of a docked card, above his captions (and a sheet on phones).
   const frame = { dx: roomy && floatingCard ? 190 : 0, dy: roomy ? 110 : floatingCard ? 170 : 120 }
@@ -457,19 +472,23 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
   useEffect(() => {
     if (!onCar) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog]")) setHolo(null)
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog]")) putAway()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [onCar])
+  }, [onCar, putAway])
 
   // Keep his latest words in view as they arrive.
   useEffect(() => {
     const el = stage.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: still ? "auto" : "smooth" })
   }, [spoken.length, cards.length, lastUser])
   // A conversation carried over from earlier stays in the transcript; the screen starts with his greeting.
   const started = history.length > restored || streaming
+  // Back to the greeting after a try that didn't go through: it's already been said, so it's simply there.
+  const [greetedOnce, setGreetedOnce] = useState(false)
+  if (started && !greetedOnce) setGreetedOnce(true)
   const hint =
     presence === "listening"
       ? hearing.stage === "pausing"
@@ -498,13 +517,15 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
           live={!holo.done && (streaming || voice.speaking)}
           speaking={voice.speaking}
           frame={frame}
+          leaving={holoLeaving}
         />
       )}
-      <header className="relative z-10 flex items-center justify-between px-4 pt-6 md:px-10 md:pt-7">
+      <header className="relative z-10 flex items-center justify-between px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:px-10 md:pt-[calc(1.75rem+env(safe-area-inset-top))]">
         <Wordmark className="h-5 w-auto text-foreground md:h-6" />
-        <div className="flex items-center gap-2">
+        {/* Straight from onboarding (whose header has only the name), the buttons fade in rather than pop. */}
+        <div className={cn("flex items-center gap-2", arrival && "ph-fade-in")}>
           {onCar && (
-            <Button variant="outline" size="icon-lg" aria-label={en.cards.closeHologram} onClick={() => setHolo(null)}>
+            <Button variant="outline" size="icon-lg" aria-label={en.cards.closeHologram} onClick={putAway}>
               <RiCloseLine />
             </Button>
           )}
@@ -523,8 +544,8 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
             <SheetContent
               side="right"
               showCloseButton={false}
-              // In from the right, where its button is, and back out the same way; a fade if you'd rather less motion.
-              className="w-full duration-300 ease-[cubic-bezier(.22,.8,.26,1)] data-[side=right]:w-full data-[side=right]:data-ending-style:translate-x-full data-[side=right]:data-starting-style:translate-x-full sm:max-w-md data-[side=right]:sm:max-w-md motion-reduce:data-[side=right]:data-ending-style:translate-x-0 motion-reduce:data-[side=right]:data-starting-style:translate-x-0"
+              // In from the right, where its button is, and back out the same way (see SheetContent).
+              className="w-full data-[side=right]:w-full sm:max-w-md data-[side=right]:sm:max-w-md"
             >
               <Account onClose={closeAccount} />
             </SheetContent>
@@ -555,7 +576,9 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
           "relative z-10 mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-6 pt-10 pb-8 md:max-w-3xl md:px-14 xl:max-w-[860px] xl:items-center xl:text-center [&>:first-child]:mt-auto md:[&>:last-child]:mb-auto",
           // Over the car: nothing scrolls, his words sit low, and drags reach the car.
           onCar &&
-            "pointer-events-none max-w-none overflow-hidden md:max-w-none md:[&>:last-child]:mb-0 xl:max-w-none [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-3xl md:[&>:first-child]:mt-auto"
+            "pointer-events-none max-w-none overflow-hidden md:max-w-none md:[&>:last-child]:mb-0 xl:max-w-none [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-3xl md:[&>:first-child]:mt-auto",
+          // Phones: his words sit above the card resting on the voice line, never under it.
+          onCar && floatingCard && !roomy && "pb-36"
         )}
       >
         {!ready ? null : hearing.listening ? (
@@ -572,11 +595,16 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
             <Sentence
               key={hello}
               text={hello}
-              ms={arrival ? 0 : 400}
-              className="font-heading text-4xl leading-tight font-semibold md:text-6xl xl:text-7xl"
+              ms={arrival || greetedOnce ? 0 : 400}
+              className={cn("font-heading text-4xl leading-tight font-semibold md:text-6xl xl:text-7xl", greetedOnce && "ph-said")}
             />
-            <Sentence key={ask} text={ask} ms={arrival ? 500 : 700} className="text-lg text-muted-foreground md:text-2xl" />
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Sentence
+              key={ask}
+              text={ask}
+              ms={arrival ? 500 : 700}
+              className={cn("text-lg text-muted-foreground md:text-2xl", greetedOnce && "ph-said")}
+            />
+            {error && <p className="ph-note text-sm text-destructive">{error}</p>}
           </>
         ) : (
           <>
@@ -598,7 +626,7 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
                   : "text-[1.375rem] leading-snug font-medium md:text-3xl md:leading-snug xl:text-[2.375rem] xl:leading-tight"
               }
             />
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="ph-note text-sm text-destructive">{error}</p>}
           </>
         )}
       </section>
@@ -607,7 +635,11 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
       {onCar && <Cards cards={cards} onAsk={(text) => void send(text)} busy={streaming} floating raised={typing} />}
 
       {ready && !started && !hearing.listening && pending.length === 0 && (
-        <div className="relative z-10 mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center">
+        // Offered once he's said hello, not before.
+        <div
+          className="ph-answer relative z-10 mx-auto flex w-full flex-col gap-2 px-4 pb-5 md:max-w-3xl md:flex-row md:px-14 xl:justify-center"
+          style={{ animationDelay: greetedOnce ? "0s" : arrival ? "1.4s" : "1.1s" }}
+        >
           <Button variant="outline" size="lg" className="justify-start" onClick={() => void send(en.suggestions.problem)}>
             {en.suggestions.problem}
           </Button>
@@ -627,7 +659,7 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
       )}
 
       {typing && (
-        <form onSubmit={submitDraft} className="relative z-10 mx-auto flex w-full items-center gap-3 px-4 pb-4 md:max-w-2xl">
+        <form onSubmit={submitDraft} className="ph-note relative z-10 mx-auto flex w-full items-center gap-3 px-4 pb-4 md:max-w-2xl">
           <Input
             autoFocus
             value={draft}
@@ -642,7 +674,7 @@ export function Home({ ready = true, name, arrival }: { ready?: boolean; name?: 
         </form>
       )}
 
-      <footer className="relative z-10 flex flex-col items-center gap-2 px-4 pb-6 md:pb-8">
+      <footer className="relative z-10 flex flex-col items-center gap-2 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="flex w-full items-center justify-center gap-3">
           <Button
             variant="outline"
