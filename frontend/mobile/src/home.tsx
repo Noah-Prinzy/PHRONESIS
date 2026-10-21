@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { en, takeSentences, ugx, whenInKampala, type Card, type Turn } from '@phronesis/shared'
 import { api, authClient } from './backend'
-import { Button, Field, Rise, Sentence, VoiceLine, Wordmark, type, usePalette, useReducedMotion, type Palette } from './ui'
+import {
+  Button,
+  Captions,
+  Field,
+  Horizon,
+  IconButton,
+  KeyboardGlyph,
+  Rise,
+  Sentence,
+  VoiceLine,
+  Wordmark,
+  type,
+  useHorizon,
+  usePalette,
+  useReducedMotion,
+  type Palette,
+  type Spoken,
+} from './ui'
 import { useVoice } from './voice'
 
-type Spoken = { id: number; text: string; ms: number }
 let nextId = 0
 
 function partOfDay(hour = new Date().getHours()) {
@@ -36,22 +52,27 @@ function CardLine({ card, c }: { card: Card; c: Palette }) {
 }
 
 /**
- * Home on the phone: him. His greeting, then the conversation: you type, he answers aloud, his words
- * written as he says them. Today's conversation carries on where you left it.
+ * Home on the phone: him, laid out as on the web. His greeting, then the conversation: you type, he
+ * answers aloud, his words written as he says them, his light rising from the bottom of the screen
+ * as he speaks. Today's conversation carries on where you left it.
  */
 export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId?: string; fromOnboarding?: boolean }) {
   const { c } = usePalette()
   const insets = useSafeAreaInsets()
   const still = useReducedMotion()
+  const horizon = useHorizon()
   const [history, setHistory] = useState<Turn[]>([])
   const historyRef = useRef(history)
   const [restored, setRestored] = useState(0)
+  // The greeting waits (briefly) to know whether you have a conversation from earlier today, so it
+  // is written once, in the right words, rather than starting over when the answer comes.
+  const [checked, setChecked] = useState(Boolean(fromOnboarding))
   const [spoken, setSpoken] = useState<Spoken[]>([])
   const [cards, setCards] = useState<Card[]>([])
   const [streaming, setStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [holding, setHolding] = useState(false)
+  const [typing, setTyping] = useState(false)
   const inFlight = useRef<AbortController | null>(null)
   const conversationId = useRef<string | null>(null)
   const input = useRef<TextInput>(null)
@@ -62,12 +83,23 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
 
   // Pick up where you left off today, so he remembers it.
   useEffect(() => {
-    api.me.conversation().then((saved) => {
-      if (!saved || historyRef.current.length) return
-      conversationId.current = saved.id
-      setHistory(saved.turns)
-      setRestored(saved.turns.length)
-    }, () => {})
+    const giveUp = setTimeout(() => setChecked(true), 1500)
+    api.me
+      .conversation()
+      .then(
+        (saved) => {
+          if (!saved || historyRef.current.length) return
+          conversationId.current = saved.id
+          setHistory(saved.turns)
+          setRestored(saved.turns.length)
+        },
+        () => {}
+      )
+      .finally(() => {
+        clearTimeout(giveUp)
+        setChecked(true)
+      })
+    return () => clearTimeout(giveUp)
   }, [])
 
   const voice = useVoice(
@@ -124,7 +156,7 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
         unspoken += event.text
         const { sentences, rest } = takeSentences(unspoken)
         unspoken = rest
-        sentences.forEach(voice.say)
+        for (const sentence of sentences) voice.say(sentence)
       }
       if (unspoken.trim()) voice.say(unspoken.trim())
       const done = [...turns, answer()]
@@ -140,6 +172,7 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
         // Nothing arrived: take your turn back so you can simply try again.
         setHistory(before)
         setDraft(text)
+        setTyping(true)
         setError(en.errors.unreachable)
       }
     } finally {
@@ -154,15 +187,19 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
     const text = draft.trim()
     if (!text) return
     setDraft('')
+    setTyping(false)
     void send(text)
   }
 
-  // A tap on the line while he talks cuts him off; otherwise it opens the keyboard to answer.
+  // A tap on the line while he talks cuts him off; otherwise (until he can hear you) it opens typing.
   const onLine = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
     if (voice.speaking || streaming) {
       inFlight.current?.abort()
       voice.stop()
+      return
     }
+    setTyping(true)
     input.current?.focus()
   }
 
@@ -176,11 +213,10 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
   const presence = voice.speaking ? 'speaking' : streaming ? 'thinking' : 'idle'
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={[styles.room, { backgroundColor: c.background, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 12 }]}
-    >
-      <View style={styles.header}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.room, { backgroundColor: c.background }]}>
+      <Horizon c={c} horizon={horizon} />
+
+      <View style={[styles.header, { marginTop: insets.top + 12 }]}>
         <Wordmark c={c} />
         <Pressable
           accessibilityRole="button"
@@ -197,21 +233,15 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
         style={styles.stage}
         contentContainerStyle={styles.stageContent}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: !still })}
+        // Kept at his newest words without gliding about.
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
         accessibilityLiveRegion="polite"
       >
-        {!started ? (
+        {!checked ? null : !started ? (
           <>
-            <Sentence text={hello} ms={hello.length * 28} after={fromOnboarding ? 0 : 300} still={still} style={[type.hello, { color: c.foreground }]} />
-            <Sentence text={ask} ms={ask.length * 22} after={fromOnboarding ? 500 : 600 + hello.length * 28} still={still} style={[type.ask, { color: c.mutedForeground }]} />
+            <Sentence key={hello} text={hello} ms={hello.length * 28} after={fromOnboarding ? 0 : 300} still={still} style={[type.hello, { color: c.foreground }]} />
+            <Sentence key={ask} text={ask} ms={ask.length * 22} after={fromOnboarding ? 500 : 600 + hello.length * 28} still={still} style={[type.ask, { color: c.mutedForeground }]} />
             {error && <Text accessibilityRole="alert" style={[type.small, { color: c.destructive }]}>{error}</Text>}
-            <Rise delay={still ? 0 : 1200} still={still}>
-              <View style={styles.suggestions}>
-                {[en.suggestions.problem, en.suggestions.buy].map((s) => (
-                  <Button key={s} c={c} kind="outline" label={s} onPress={() => void send(s)} />
-                ))}
-              </View>
-            </Rise>
           </>
         ) : (
           <>
@@ -226,11 +256,7 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
                 {lastUser.said ?? lastUser.content}
               </Text>
             )}
-            {spoken.map((s, i) => (
-              <View key={s.id} style={{ opacity: i === spoken.length - 1 ? 1 : 0.6 }}>
-                <Sentence text={s.text} ms={s.ms} still={still} style={[type.caption, { color: c.foreground }]} />
-              </View>
-            ))}
+            <Captions spoken={spoken} still={still} style={[type.caption, { color: c.foreground }]} />
             {error && (
               <Rise still={still}>
                 <Text accessibilityRole="alert" style={[type.small, { color: c.destructive }]}>{error}</Text>
@@ -240,48 +266,73 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
         )}
       </ScrollView>
 
-      <View style={styles.compose}>
-        <Field
-          ref={input}
-          c={c}
-          value={draft}
-          onChangeText={setDraft}
-          onSubmitEditing={submit}
-          placeholder={en.controls.messagePlaceholder}
-          accessibilityLabel={en.controls.messagePlaceholder}
-          returnKeyType="send"
-          style={{ fontSize: 16 }}
-        />
-        <Button c={c} label={en.controls.send} onPress={submit} disabled={!draft.trim()} />
-      </View>
+      {checked && !started && !typing && (
+        // Offered once he's said hello, not before.
+        <Rise delay={still ? 0 : fromOnboarding ? 1400 : 1100} still={still}>
+          <View style={styles.suggestions}>
+            {[en.suggestions.problem, en.suggestions.buy].map((s) => (
+              <Button key={s} c={c} kind="outline" label={s} onPress={() => void send(s)} />
+            ))}
+          </View>
+        </Rise>
+      )}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={presence === 'idle' ? en.controls.type : en.controls.interrupt}
-        onPressIn={() => {
-          setHolding(true)
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
-        }}
-        onPressOut={() => setHolding(false)}
-        onPress={onLine}
-      >
-        <VoiceLine c={c} still={still} presence={presence} pressed={holding} />
-      </Pressable>
-      <Text accessibilityRole="text" style={[type.hint, { color: c.mutedForeground }]}>
-        {presence === 'speaking' ? en.voice.speaking : presence === 'thinking' ? en.voice.thinking : en.status.typeForNow}
-      </Text>
+      {typing && (
+        <Rise still={still}>
+          <View style={styles.compose}>
+            <Field
+              ref={input}
+              c={c}
+              autoFocus
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={submit}
+              placeholder={en.controls.messagePlaceholder}
+              accessibilityLabel={en.controls.messagePlaceholder}
+              returnKeyType="send"
+              style={{ fontSize: 16 }}
+            />
+            <Button c={c} label={en.controls.send} onPress={submit} disabled={!draft.trim()} />
+          </View>
+        </Rise>
+      )}
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={styles.controls}>
+          <IconButton c={c} label={en.controls.type} pressed={typing} onPress={() => setTyping((v) => !v)}>
+            <KeyboardGlyph color={c.foreground} />
+          </IconButton>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={presence === 'idle' ? en.controls.type : en.controls.interrupt}
+            onPress={onLine}
+            style={styles.line}
+          >
+            <VoiceLine c={c} still={still} presence={presence} level={voice.level} horizon={horizon} />
+          </Pressable>
+          {/* Where the camera will go; until then it keeps the line centred. */}
+          <View style={styles.spacer} />
+        </View>
+        <Text accessibilityRole="text" style={[type.hint, { color: c.mutedForeground }]}>
+          {presence === 'speaking' ? en.voice.speaking : presence === 'thinking' ? en.voice.thinking : en.status.typeForNow}
+        </Text>
+      </View>
     </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
-  room: { flex: 1, paddingHorizontal: 24 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
+  room: { flex: 1, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 24 },
   avatar: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   initial: { fontFamily: 'Oxanium_600SemiBold', fontSize: 16 },
   stage: { flex: 1 },
-  stageContent: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingTop: 24, paddingBottom: 16 },
-  suggestions: { gap: 8, marginTop: 16 },
+  stageContent: { flexGrow: 1, justifyContent: 'flex-end', gap: 16, paddingTop: 40, paddingBottom: 24, paddingHorizontal: 24 },
+  suggestions: { gap: 8, paddingHorizontal: 16, paddingBottom: 20 },
   card: { gap: 4, padding: 16, borderWidth: StyleSheet.hairlineWidth },
-  compose: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  compose: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 16, paddingBottom: 16 },
+  footer: { alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  line: { flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' },
+  spacer: { width: 48, height: 48 },
 })

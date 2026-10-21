@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { en, firstName, toInternational } from '@phronesis/shared'
 import { api, authClient, backendUrl, withSession } from './backend'
-import { Button, Field, Rise, Sentence, VoiceLine, Wordmark, type, usePalette, useReducedMotion } from './ui'
+import { Button, Captions, Field, Horizon, Rise, VoiceLine, Wordmark, type, useHorizon, usePalette, useReducedMotion, type Spoken } from './ui'
 import { useVoice } from './voice'
 
 const t = en.onboarding
@@ -36,7 +36,10 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
       ? [t.askPhone(signedIn)]
       : [en.greeting[new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'], t.intro, t.askName]
   )
-  const [lines, setLines] = useState<{ id: number; text: string; ms: number }[]>([])
+  const [lines, setLines] = useState<Spoken[]>([])
+  // How much of it he has said: lines can be voiced together, so it's counted in characters.
+  const [heard, setHeard] = useState(0)
+  const horizon = useHorizon()
   const [skipped, setSkipped] = useState(false)
   const [name, setName] = useState(signedIn ?? '')
   const [email, setEmail] = useState('')
@@ -48,6 +51,7 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
   const voice = useVoice(
     useCallback((text: string, ms: number) => {
       setLines((l) => [...l, { id: Date.now() + Math.random(), text, ms }].slice(-3))
+      setHeard((n) => n + text.length)
     }, [])
   )
   const { say, stop } = voice
@@ -57,6 +61,7 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
     (next: Step, said: string[]) => {
       stop()
       setLines([])
+      setHeard(0)
       setSkipped(false)
       setError(null)
       setDraft('')
@@ -73,7 +78,7 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // Once he has said it all (or you skipped ahead), you answer.
-  const asked = skipped || (!voice.speaking && lines.length >= said.length)
+  const asked = skipped || (!voice.speaking && heard >= said.reduce((n, line) => n + line.length, 0))
 
   // In demo mode codes aren't sent anywhere; say so on the code step.
   useEffect(() => {
@@ -143,19 +148,16 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
       style={[styles.room, { backgroundColor: c.background, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
     >
+      <Horizon c={c} horizon={horizon} />
       <View style={styles.header}>
         <Wordmark c={c} />
       </View>
 
       <View style={styles.stage}>
-        {lines.map((l, i) => (
-          <View key={l.id} style={{ opacity: i === lines.length - 1 ? 1 : 0.6 }}>
-            <Sentence text={l.text} ms={l.ms} still={still} style={[type.caption, { color: c.foreground }]} />
-          </View>
-        ))}
+        <Captions spoken={lines} still={still} style={[type.caption, { color: c.foreground }]} />
 
         {asked && (
           <Rise still={still}>
@@ -198,8 +200,8 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
         )}
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel={en.controls.interrupt} onPress={skip}>
-        <VoiceLine c={c} still={still} presence={voice.speaking ? 'speaking' : busy ? 'thinking' : 'idle'} pressed={false} />
+      <Pressable accessibilityRole="button" accessibilityLabel={en.controls.interrupt} onPress={skip} style={styles.line}>
+        <VoiceLine c={c} still={still} presence={voice.speaking ? 'speaking' : busy ? 'thinking' : 'idle'} level={voice.level} horizon={horizon} />
       </Pressable>
       <Text style={[type.hint, { color: c.mutedForeground }]}>{voice.speaking ? en.voice.skip : ' '}</Text>
     </KeyboardAvoidingView>
@@ -207,7 +209,8 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
 }
 
 const styles = StyleSheet.create({
-  room: { flex: 1, paddingHorizontal: 24 },
+  room: { flex: 1, paddingHorizontal: 24, overflow: 'hidden' },
+  line: { height: 56, alignItems: 'center', justifyContent: 'center' },
   header: { minHeight: 44, justifyContent: 'center' },
   stage: { flex: 1, justifyContent: 'flex-end', gap: 12, paddingBottom: 16 },
   answer: { gap: 12, marginTop: 8 },
