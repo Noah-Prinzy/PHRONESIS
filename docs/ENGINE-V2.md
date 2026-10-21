@@ -248,6 +248,12 @@ ai-engine/training/   dataset generation and fine-tune jobs
      fix?"), because his instructions said cause then one question; now he answers that too
      (fix named 31/48 → 39/48, replies 28 → 34 words on average). And about 1 reply in 60 came
      back silent (the model ended without a word); he's now asked again once.
+   - Later on 21 Oct: four diagnosis notes for the gaps (hissing, ticking, clicking when turning,
+     squealing engine), indexed and extracted on Neon. The passages now hold the cause for 28/28
+     (was 24) and he named it 108/112 (was 96). Graph facts in the prompt still don't add to
+     that (cause 108 without, 106 with; fix 40/48 without, 37/48 with), so they stay off. One
+     silent reply came from Mistral writing a tool call as text ("show_hologram {...}"); the
+     retry caught it.
    - Where the graph does pay: shared engines. car_facts now follows car -> generation -> engine
      -> other cars (exact, from the car tables), most-sold first: a 2010 Premio's 1NZ-FE is also
      in the Fielder, Vitz, Sienta, IST, Probox... which is which engine parts fit, and where to
