@@ -145,15 +145,20 @@ closes it with focus returned to its button; Esc closes one layer at a time; the
 (380 ms per word, decelerating), the suggestions rising in after it, a breathing voice line at the thumb that
 lifts with a light haptic on press, safe-area insets, 48 dp targets, `AccessibilityInfo` reduced motion (all
 motion off), and the splash held until the fonts load so the first frame is the finished room. It reads only
-`/health` from production (through `phronesis-web.vercel.app`); talking needs sign-in on Expo (Better Auth's
-Expo client), which is the next build.
+`/health` from production (through `phronesis-web.vercel.app`). The second build adds sign-in by email code
+(Better Auth's Expo client; the session cookie lives in SecureStore and goes with each request by hand) and a
+typed conversation: he answers aloud through `/speak`, sentence by sentence, his captions timed to his voice.
+Voice input and Google sign-in come next.
 
 Building the APK locally on Windows (no Expo account needed):
 
 ```bash
 cd frontend/mobile && CI=1 npx expo prebuild --platform android --no-install
-subst P: <repo root>        # the worktree path is too deep for the NDK's 260-character limit
+cd android && ./gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a --continue
+# ^ from the real path: codegen needs it; the C++ step then fails on Windows' 260-character limit
+subst P: <repo root>
 cd /p/frontend/mobile/android && ./gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+# ^ from the short drive: picks up the generated code and compiles the C++
 ```
 
 The APK lands in `android/app/build/outputs/apk/release/app-release.apk`, signed with the debug key (fine for
