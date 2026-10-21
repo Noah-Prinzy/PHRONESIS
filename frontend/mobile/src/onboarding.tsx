@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { en, firstName, toInternational } from '@phronesis/shared'
 import { api, authClient, backendUrl, withSession } from './backend'
-import { Button, Captions, Field, Horizon, Rise, VoiceLine, Wordmark, type, useHorizon, usePalette, useReducedMotion, type Spoken } from './ui'
+import { Button, Captions, Field, Horizon, Rise, VoiceLine, Wordmark, type, useBottomInset, useHorizon, usePalette, useReducedMotion, type Spoken } from './ui'
 import { useVoice } from './voice'
 
 const t = en.onboarding
@@ -28,6 +28,7 @@ function explain(error: { code?: string; status?: number }): string {
 export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (name: string, later: boolean) => void }) {
   const { c } = usePalette()
   const insets = useSafeAreaInsets()
+  const bottom = useBottomInset()
   const still = useReducedMotion()
   const [step, setStep] = useState<Step>(signedIn ? 'phone' : 'name')
   // What he says at this step, so a tap on the line can show it all at once.
@@ -149,7 +150,7 @@ export function Onboarding({ signedIn, onDone }: { signedIn?: string; onDone: (n
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[styles.room, { backgroundColor: c.background, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
+      style={[styles.room, { backgroundColor: c.background, paddingTop: insets.top + 16, paddingBottom: bottom + 16 }]}
     >
       <Horizon c={c} horizon={horizon} />
       <View style={styles.header}>

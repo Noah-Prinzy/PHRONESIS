@@ -16,6 +16,7 @@ import {
   VoiceLine,
   Wordmark,
   type,
+  useBottomInset,
   useHorizon,
   usePalette,
   useReducedMotion,
@@ -59,6 +60,7 @@ function CardLine({ card, c }: { card: Card; c: Palette }) {
 export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId?: string; fromOnboarding?: boolean }) {
   const { c } = usePalette()
   const insets = useSafeAreaInsets()
+  const bottom = useBottomInset()
   const still = useReducedMotion()
   const horizon = useHorizon()
   const [history, setHistory] = useState<Turn[]>([])
@@ -297,7 +299,7 @@ export function Home({ name, voiceId, fromOnboarding }: { name?: string; voiceId
         </Rise>
       )}
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.footer, { paddingBottom: bottom + 16 }]}>
         <View style={styles.controls}>
           <IconButton c={c} label={en.controls.type} pressed={typing} onPress={() => setTyping((v) => !v)}>
             <KeyboardGlyph color={c.foreground} />

@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import {
   useColorScheme,
   type TextInputProps,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '@phronesis/shared'
 
 /*
@@ -39,6 +41,24 @@ export function useReducedMotion() {
     return () => sub.remove()
   }, [])
   return reduced
+}
+
+/**
+ * The space to keep clear at the bottom of the screen: the system's navigation bar, unless the
+ * keyboard is open (it covers the bar, and the screen is already lifted above it).
+ */
+export function useBottomInset() {
+  const insets = useSafeAreaInsets()
+  const [keyboard, setKeyboard] = useState(false)
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true))
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false))
+    return () => {
+      shown.remove()
+      hidden.remove()
+    }
+  }, [])
+  return keyboard ? 0 : insets.bottom
 }
 
 /** One word of his, rising out of nothing at its moment in the sentence. */
