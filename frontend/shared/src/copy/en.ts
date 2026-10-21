@@ -10,6 +10,11 @@ export const en = {
     backend: 'Backend',
     database: 'Database',
     engine: 'AI engine',
+    /** The phone app's status dot, while it can't talk yet. */
+    online: 'Connected to Phronesis',
+    offline: 'Can’t reach Phronesis right now',
+    /** What a tap does in the test build of the phone app. */
+    preview: 'Talking arrives in the next build. This one shows how it will feel.',
   },
   greeting: {
     morning: 'Good morning.',
