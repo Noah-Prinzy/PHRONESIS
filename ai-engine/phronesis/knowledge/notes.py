@@ -15,7 +15,7 @@ from pathlib import Path
 
 from phronesis.db import pool
 
-FOLDER = Path(__file__).parent.parent / "data" / "knowledge"
+FOLDER = Path(__file__).parents[2] / "data" / "knowledge"
 SOURCE = "phronesis"
 LICENSE = "Phronesis notes (written by Claude; not yet reviewed by a mechanic)"
 KINDS = {"diagnosis.md": "diagnosis"}
@@ -36,6 +36,10 @@ async def main() -> None:
         if f.name in KINDS
         for t, b in parse(f.read_text(encoding="utf-8"))
     ]
+    # Notes missing from the file are deleted below, with their passages and graph links, so
+    # finding none at all means the folder is wrong, not that every note was removed.
+    if not notes:
+        raise SystemExit(f"No notes found in {FOLDER}; nothing loaded or deleted.")
     async with p.acquire() as conn:
         for kind, title, body in notes:
             digest = hashlib.md5(body.encode("utf-8")).hexdigest()

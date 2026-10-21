@@ -51,13 +51,17 @@ async def main() -> None:
     parser.add_argument("--kinds", default=",".join(KINDS), help="passage kinds to read")
     parser.add_argument("--limit", type=int, help="read at most this many passages")
     parser.add_argument("--skip-extract", action="store_true", help="don't read passages")
+    parser.add_argument("--skip-tables", action="store_true", help="don't rebuild from the car tables")
     parser.add_argument("--consolidate", action="store_true", help="also join same-meaning names (model)")
     parser.add_argument("--join-kinds", default=",".join(consolidate.KINDS), help="node kinds to consolidate")
     args = parser.parse_args()
 
     pool = await asyncpg.create_pool(settings.database_url, min_size=1, max_size=extract.CONCURRENCY + 2)
-    async with pool.acquire() as conn:
-        print("tables:", await tables.build(conn))
+    # Thousands of small writes: quick locally, about 12 minutes on Neon, and only the car
+    # tables change it.
+    if not args.skip_tables:
+        async with pool.acquire() as conn:
+            print("tables:", await tables.build(conn))
     if not args.skip_extract:
         print("extract:", await extract.run(pool, args.kinds.split(","), args.limit))
     print("embedded nodes:", await embed_nodes(pool))

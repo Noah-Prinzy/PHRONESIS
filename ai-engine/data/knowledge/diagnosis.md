@@ -292,3 +292,75 @@ Tight turns in parking areas and heavy loads make a weak pump show up early. Usi
 
 == Questions to ask ==
 Is it heavy all the time, or only at low speed? Is a steering warning light on? Do you hear a whine or squeal when you turn?
+
+# Diagnosis: hissing sound under the bonnet
+A hiss from under the bonnet is usually gas or liquid escaping under pressure. After parking it is most often hot coolant, which matters because an engine that loses coolant overheats. A short hiss from the front when the AC switches off can be normal.
+
+== Likely causes ==
+Coolant escaping from a leaking hose, the radiator, the radiator cap or the water pump onto hot engine parts, often with a sweet smell and steam. Coolant boiling in an engine that is running too hot. A vacuum leak, a split or loose rubber hose on the intake, which hisses while the engine runs and often makes it idle rough or high. An exhaust leak near the engine, which ticks or hisses and gets louder with revs. Water from rain or a car wash sizzling on the hot exhaust, which is harmless and stops in a minute. The AC system settling its pressures after it is switched off, a brief hiss that is normal.
+
+== How urgent ==
+If you see steam, smell something sweet, or the temperature gauge is high, stop and switch off: treat it as overheating. A hiss with a rough idle can wait for a garage this week. A brief hiss after switching off the AC needs nothing.
+
+== What to check ==
+With the engine cold, the coolant level and the hoses and radiator for wet patches or dried white or green crust. Look under the car for drips after parking. A garage can pressure-test the cooling system and listen for vacuum leaks with the engine running.
+
+== In Kampala ==
+Old rubber hoses crack in the heat, and a radiator cap that no longer holds pressure lets coolant boil off in traffic. Replacing a cracked hose or a worn cap is cheap next to an overheated engine.
+
+== Questions to ask ==
+Is there steam or a sweet smell, and is the temperature gauge normal? Does it hiss only after you park, or while the engine runs?
+
+# Diagnosis: ticking sound from the engine
+A tick that gets faster as the engine revs comes from something that turns with the engine. The commonest cause is the top of the engine (the valves and lifters) running short of oil, so the oil level is the first thing to check.
+
+== Likely causes ==
+Low engine oil or old, thin oil, so the lifters (tappets) and valve train are not lubricated properly. Lifters that are worn or sticking, or valve clearances that need adjusting on engines with adjustable tappets. A small exhaust leak at the manifold, which ticks loudest when the engine is cold. A loose spark plug. The normal light tick of the fuel injectors, which many engines have and which is not a fault. A deeper, heavier knock that rises with load is different and serious: that is a worn bearing, see engine knocking.
+
+== How urgent ==
+Check the oil today. If the oil is low, top it up before driving further; if the oil light comes on, stop. A tick that stays after the oil is right can wait for a garage this week, unless it turns into a knock.
+
+== What to check ==
+The dipstick, with the engine off on level ground: the oil should be between the marks and not black and thin. Whether the tick fades as the engine warms (often an exhaust leak or lifters filling with oil). A garage can find the source with a stethoscope and check valve clearances.
+
+== In Kampala ==
+Oil changes stretched too long and oil of the wrong grade are common, and lifters tick first. Changing the oil and filter on time, with the grade the engine needs, often quietens it.
+
+== Questions to ask ==
+When did you last check or change the oil? Is the tick louder when the engine is cold?
+
+# Diagnosis: clicking when turning the steering
+A clicking or popping noise when turning sharply, worst at full lock and when pulling away, is almost always a worn outer CV joint, the joint at the end of the drive shaft that lets a front wheel turn while it drives.
+
+== Likely causes ==
+A worn outer CV (constant velocity) joint, most often because its rubber boot split, the grease got out and dirt and water got in. A torn CV boot that has not yet damaged the joint, seen as grease sprayed on the inside of the wheel. Less often, a worn inner CV joint, which clunks when accelerating or shudders under load rather than clicking on turns. A clunk or knock over bumps while turning points instead at the suspension or steering joints (tie rods, ball joints, strut mounts).
+
+== How urgent ==
+Get it fixed soon, within a week or two. A clicking CV joint gets worse and can fail completely, leaving the car unable to drive. A torn boot caught early is a cheap fix that saves the joint.
+
+== What to check ==
+Turn the wheels to full lock and look behind the front wheels at the rubber boots for splits and flung grease. Drive slowly in a tight circle each way: the click is usually on the outside wheel. A garage replaces the boot if the joint is still good, or the joint or the whole drive shaft if it is worn.
+
+== In Kampala ==
+Rough roads, potholes and murram tear CV boots, and mud and water then wear the joint out quickly. Whole drive shafts for common models like the Premio and Fielder are easy to find and often cheaper than rebuilding the joint.
+
+== Questions to ask ==
+Is the click worse turning one way? Does it happen when pulling away at full lock?
+
+# Diagnosis: squealing noise from the engine
+A high-pitched squeal or screech from the front of the engine, especially at start-up on a cold or damp morning or when the AC or steering is used, is nearly always the drive belt slipping.
+
+== Likely causes ==
+A worn, glazed or cracked drive belt (also called the serpentine belt, fan belt or alternator belt). A belt that is too loose because its tensioner is weak or it was not adjusted. Oil or coolant on the belt making it slip. A worn pulley or idler bearing, which squeals or chirps all the time and may rumble. A squeal only when turning the steering hard points at the power steering belt or pump.
+
+== How urgent ==
+Get it checked this week. The belt drives the alternator and often the water pump and power steering, so if it breaks the battery stops charging, the engine can overheat and the steering goes heavy. If the squeal turns into a slap or the battery light comes on, the belt may be about to fail.
+
+== What to check ==
+With the engine off, look at the belt for cracks, shiny glazed sides or fraying, and press it to feel whether it is slack. Look for oil or coolant leaks onto it. A garage replaces the belt, sets the tension or replaces the tensioner or a noisy pulley.
+
+== In Kampala ==
+Dust and heat wear belts faster, and a squeal in the morning damp is often the first sign. A belt is a cheap part; replace it before it breaks on the road.
+
+== Questions to ask ==
+Does it squeal only when the engine is cold, or also when you turn the steering or switch on the AC?
