@@ -77,13 +77,14 @@ export function Account({ onClose }: { onClose: () => void }) {
   const [google, setGoogle] = useState<{ available: boolean; linked: boolean }>(
     { available: false, linked: false }
   )
-  const [car, setCar] = useState<Car | null>(null)
-  const [bookings, setBookings] = useState<Booking[]>([])
+  // undefined while loading, so a placeholder shows instead of "no car yet" flashing up first.
+  const [car, setCar] = useState<Car | null | undefined>(undefined)
+  const [bookings, setBookings] = useState<Booking[] | undefined>(undefined)
 
   useEffect(() => {
     if (!user) return
-    api.me.car().then(setCar, () => {})
-    api.me.bookings().then(setBookings, () => {})
+    api.me.car().then(setCar, () => setCar(null))
+    api.me.bookings().then(setBookings, () => setBookings([]))
     Promise.all([
       fetch(`${backendUrl}/auth-config`)
         .then((r) => r.json() as Promise<{ google?: boolean }>)
@@ -135,7 +136,7 @@ export function Account({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="h-full overflow-y-auto overscroll-contain">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pt-6 pb-8 md:px-6">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] md:px-6">
         <header className="flex items-center justify-between">
           <SheetTitle className="text-2xl tracking-wide">{t.title}</SheetTitle>
           <Button variant="outline" size="icon-lg" aria-label={t.back} onClick={onClose}>
@@ -195,11 +196,13 @@ export function Account({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         )}
-        {error && <p className="-mt-3 text-sm text-destructive">{error}</p>}
+        {error && <p className="ph-note -mt-3 text-sm text-destructive">{error}</p>}
 
         <Section title={t.car}>
           <div className={`${card} flex flex-col gap-1 p-4`}>
-            {car ? (
+            {car === undefined ? (
+              <span className="ph-skeleton h-5 w-2/3" aria-hidden="true" />
+            ) : car ? (
               <>
                 {car.image && (
                   <figure className="-mx-4 -mt-4 mb-2">
@@ -235,7 +238,12 @@ export function Account({ onClose }: { onClose: () => void }) {
 
         <Section title={t.bookings}>
           <div className={card}>
-            {bookings.length === 0 ? (
+            {bookings === undefined ? (
+              <div className="flex flex-col gap-2 p-4" aria-hidden="true">
+                <span className="ph-skeleton h-4 w-1/2" />
+                <span className="ph-skeleton h-3 w-1/3" />
+              </div>
+            ) : bookings.length === 0 ? (
               <p className="p-4 text-sm leading-relaxed text-muted-foreground">
                 {t.noBookings}
               </p>
