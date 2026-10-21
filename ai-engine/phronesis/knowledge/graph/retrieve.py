@@ -209,6 +209,60 @@ async def explore(
     }
 
 
+# For his first answer: the symptom the question describes, only when one is this close in
+# meaning (hissing and ticking have no node of their own and come out further). Others this
+# much closer than the next count as the same symptom ("white exhaust smoke", "... vapour").
+SYMPTOM_NEAR = 0.46
+SAME_SYMPTOM = 0.015
+CAUSES = 4
+
+
+async def causes(conn: asyncpg.Connection, vector: str | None, passage_ids: list[int]) -> dict[str, Any]:
+    """The symptom the question describes and its possible causes, each with how it's fixed and
+    what it leads to. A cause counts if a passage the search found states it or two passages do;
+    one stray passage gives vague ones ("engine fault"). Nothing if no symptom is close enough:
+    facts about the wrong symptom misled him more than no facts."""
+    none: dict[str, Any] = {"found": False, "facts": [], "passages": []}
+    if not vector:
+        return none
+    near = await conn.fetch(
+        """select id, name, embedding <=> $1::vector as d from kg_node
+           where kind = 'symptom' and embedding is not null order by embedding <=> $1::vector limit 4""",
+        vector,
+    )
+    if not near or near[0]["d"] > SYMPTOM_NEAR:
+        return none
+    symptoms = [r for r in near if r["d"] <= min(near[0]["d"] + SAME_SYMPTOM, SYMPTOM_NEAR)]
+    rows = await conn.fetch(
+        """select f.id, f.name, count(distinct e.chunk_id) as sources, bool_or(e.chunk_id = any($2)) as found
+           from kg_edge e join kg_node f on f.id = e.dst
+           where e.rel = 'points_to' and e.src = any($1) and f.kind = 'fault' and e.chunk_id is not null
+           group by f.id, f.name
+           having bool_or(e.chunk_id = any($2)) or count(distinct e.chunk_id) >= 2
+           order by count(distinct e.chunk_id) desc, f.name limit $3""",
+        [r["id"] for r in symptoms],
+        passage_ids,
+        CAUSES,
+    )
+    if not rows:
+        return none
+    links = await conn.fetch(
+        """select e.src, e.rel, d.name, count(distinct e.chunk_id) as sources
+           from kg_edge e join kg_node d on d.id = e.dst
+           where e.src = any($1) and e.rel in ('fixed_by', 'leads_to') and e.chunk_id is not null
+           group by e.src, e.rel, d.name order by count(distinct e.chunk_id) desc, d.name""",
+        [r["id"] for r in rows],
+    )
+    facts = []
+    for r in rows:
+        fixes = [link["name"] for link in links if link["src"] == r["id"] and link["rel"] == "fixed_by"][:2]
+        leads = [link["name"] for link in links if link["src"] == r["id"] and link["rel"] == "leads_to"][:1]
+        said = [f"fixed by: {' or '.join(fixes)}"] if fixes else []
+        said += [f"left alone, leads to: {leads[0]}"] if leads else []
+        facts.append({"fact": r["name"] + (f" ({'; '.join(said)})" if said else ""), "sources": r["sources"]})
+    return {"found": True, "symptom": symptoms[0]["name"], "facts": facts, "passages": []}
+
+
 async def shared_engines(
     conn: asyncpg.Connection, make: str | None, model: str, year: int | None
 ) -> list[dict[str, Any]]:

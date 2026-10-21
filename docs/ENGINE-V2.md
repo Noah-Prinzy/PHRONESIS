@@ -232,6 +232,22 @@ ai-engine/training/   dataset generation and fine-tune jobs
      checks every join alone, yes or no (proposals alone were wrong about a third of the time).
      With 4 sharper facts the fix was named 7/12 (9/12 without), still not better, so they stay
      out of his prompt.
+   - 21 Oct, on Neon's graph (2,483 nodes): the facts before his first answer are now the one
+     symptom the question describes (if a symptom node is within 0.46 in meaning; hissing and
+     ticking have none and get nothing) and its possible causes, each with its fix and what it
+     leads to, listed as not in order of likelihood (`retrieve.causes`). The old facts were often
+     about the wrong symptom (AC facts for overheating, brake squeal for a belt squeal).
+     The eval was also wrong: replies asked back to back come out nearly the same, so asking
+     all "without" then all "with" measured the moment (one question went 3/3 to 0/3 with an
+     identical prompt). It now alternates the two, counts empty replies, and its baseline is
+     production (graph on for the search tool, off in the prompt). 28 questions, 4 times each:
+     cause named 96/112 without the facts, 93/112 with; fix 39/48 both. Neutral, no longer
+     harmful, but no gain: the three passages already hold the cause in 24/28 and the fix in
+     10/12, so the graph adds little the passages lack. `GRAPH_IN_PROMPT` stays off.
+     What did improve his first answers: he left out the fix even when asked ("what's the
+     fix?"), because his instructions said cause then one question; now he answers that too
+     (fix named 31/48 → 39/48, replies 28 → 34 words on average). And about 1 reply in 60 came
+     back silent (the model ended without a word); he's now asked again once.
    - Where the graph does pay: shared engines. car_facts now follows car -> generation -> engine
      -> other cars (exact, from the car tables), most-sold first: a 2010 Premio's 1NZ-FE is also
      in the Fielder, Vitz, Sienta, IST, Probox... which is which engine parts fit, and where to

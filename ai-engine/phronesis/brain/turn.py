@@ -17,6 +17,9 @@ from phronesis.tools.garages import KAMPALA
 
 # He may act a few times in one reply (remember the car, then show his finding), but not forever.
 MAX_TOOL_ROUNDS = 4
+# A model now and then ends a reply without a spoken word (about 1 in 60 in the evals): asked
+# again once, rather than leaving the person with silence.
+SILENT_RETRIES = 1
 
 
 class Unbracketed:
@@ -115,7 +118,9 @@ async def reply(
 
     spoken = Unbracketed()
     gate = SpeechGate()  # only words meant for the person are said
-    for _ in range(MAX_TOOL_ROUNDS):
+    spoke = False
+    retries = SILENT_RETRIES
+    for _ in range(MAX_TOOL_ROUNDS + SILENT_RETRIES):
         said = ""
         calls: list[llm.ToolCall] = []
         async for kind, value in chain.turn(messages, tools.SCHEMAS):
@@ -124,16 +129,23 @@ async def reply(
             if kind == "text":
                 said += value
                 if words := gate.feed(spoken(value)):
+                    spoke = True
                     for event in say(words):
                         yield event
             else:
                 calls = value
         if not calls:
             if words := gate.flush():
+                spoke = True
                 for event in say(words):
                     yield event
-            return
+            if spoke or not retries:
+                return
+            retries -= 1
+            print(f"turn: nothing said, asking again (the model wrote {said[:200]!r})")
+            continue
         if words := gate.drop():
+            spoke = True
             for event in say(words):
                 yield event
         messages.append(

@@ -1,14 +1,18 @@
 """Does the knowledge graph give him more to answer from? For each question (the symptom
 questions in cases.json, and the chain questions in graph_cases.json), what he's handed is
-built twice, with the graph off (passages only) and on (passages plus linked facts and their
-passages), and searched for the cause and, for chain questions, the fix.
+built twice, without the graph's facts (as deployed: passages only) and with them, and searched
+for the cause and, for chain questions, the fix.
 
     python -m uv run python evals/run_graph.py             # what he's handed (no chat model)
     python -m uv run python evals/run_graph.py --answers   # and what he says (calls the model)
+    python -m uv run python evals/run_graph.py --answers --repeat 3   # each asked 3 times
 
 It needs the database and the graph built (python -m phronesis.knowledge.graph.build). With
 --answers each question is also put to him, graph off and on, and his reply is checked for
-the cause and the fix. Writes a report to evals/results/.
+the cause and the fix; his replies vary, so --repeat asks each question several times and
+counts every reply. The two are asked in turn (off, on, off, on): replies asked back to back
+come out nearly the same, so asking all of one first measures the moment, not the graph.
+Writes a report to evals/results/.
 """
 
 import asyncio
@@ -53,30 +57,40 @@ async def main() -> None:
     cases = [{"id": c["id"], "q": c["ask"], "cause": c["expect"]} for c in answers if "-premio" not in c["id"]]
     cases += chains
     answers_too = "--answers" in sys.argv
+    repeat = int(sys.argv[sys.argv.index("--repeat") + 1]) if "--repeat" in sys.argv else 1
     p = await pool()
     rows = []
     for case in cases:
         got = {}
+        settings.graph_enabled = True
         for on in (False, True):
-            settings.graph_enabled = on
-            settings.graph_in_prompt = on
-            found = await lookup(p, case["q"], limit=LIMIT, brief=True)
+            found = await lookup(p, case["q"], limit=LIMIT, graph_facts=on, brief=True)
             text = context(found)
             got[on] = {
                 "cause": has(case["cause"], text),
                 "fix": has(case["fix"], text) if case.get("fix") else None,
                 "facts": found.get("linked_facts", []),
             }
-            if answers_too:
-                said = await reply(case["q"])
+        if answers_too:
+            said: dict[bool, list[str]] = {False: [], True: []}
+            for _ in range(repeat):
+                for on in (False, True):
+                    settings.graph_in_prompt = on
+                    said[on].append(await reply(case["q"]))
+            for on in (False, True):
                 got[on] |= {
-                    "said": said,
-                    "said_cause": has(case["cause"], said),
-                    "said_fix": has(case["fix"], said) if case.get("fix") else None,
+                    "said": said[on][0],
+                    "said_cause": sum(has(case["cause"], s) for s in said[on]),
+                    "said_fix": sum(has(case["fix"], s) for s in said[on]) if case.get("fix") else None,
+                    "empty": sum(not s for s in said[on]),
                 }
         rows.append((case, got))
-        def mark(v: bool | None) -> str:
-            return "—" if v is None else ("✓" if v else "✗")
+        def mark(v: bool | int | None) -> str:
+            if v is None:
+                return "—"
+            if repeat > 1 and not isinstance(v, bool):
+                return str(v)
+            return "✓" if v else "✗"
         line = (
             f"{case['id']:<20} cause {mark(got[False]['cause'])}→{mark(got[True]['cause'])}  "
             f"fix {mark(got[False]['fix'])}→{mark(got[True]['fix'])}  facts {len(got[True]['facts'])}"
@@ -91,7 +105,8 @@ async def main() -> None:
 
     def score(on: bool, key: str) -> str:
         vals = [g[on][key] for _, g in rows if g[on][key] is not None]
-        return f"{sum(vals)}/{len(vals)}"
+        each = repeat if key.startswith("said") else 1
+        return f"{sum(vals)}/{len(vals) * each}"
 
     summary = (
         f"cause found: {score(False, 'cause')} without the graph, {score(True, 'cause')} with it · "
@@ -101,7 +116,9 @@ async def main() -> None:
     if answers_too:
         summary += (
             f"\nhe named the cause: {score(False, 'said_cause')} without, {score(True, 'said_cause')} with · "
-            f"he named the fix: {score(False, 'said_fix')} without, {score(True, 'said_fix')} with"
+            f"he named the fix: {score(False, 'said_fix')} without, {score(True, 'said_fix')} with · "
+            f"empty replies: {sum(g[False]['empty'] for _, g in rows)} without, "
+            f"{sum(g[True]['empty'] for _, g in rows)} with"
         )
     print("\n" + summary)
     lines = [f"# Graph check, {datetime.now().astimezone():%Y-%m-%d %H:%M}", "", summary, ""]

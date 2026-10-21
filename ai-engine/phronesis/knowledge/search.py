@@ -59,7 +59,8 @@ async def lookup(
 ) -> dict[str, Any]:
     """What he looks up for a question: the best passages, and (graph on) the facts linked to
     it in his knowledge graph with the passages behind them. The question is embedded once; the
-    graph walk starts from what the passages found."""
+    graph walk starts from what the passages found. Brief (before his first answer): instead,
+    the symptom asked about and its possible causes, each with its fix."""
     started = time.perf_counter()
     vector = await question_vector(query.strip()) if query.strip() else None
     if timing is not None:
@@ -73,7 +74,10 @@ async def lookup(
         use_graph = settings.graph_enabled if graph_facts is None else graph_facts
         if use_graph and kind not in ("model", "manufacturing"):
             try:
-                facts = await graph.explore(conn, query, vector, ids, brief)
+                if brief:
+                    facts = await graph.causes(conn, vector, ids)
+                else:
+                    facts = await graph.explore(conn, query, vector, ids)
             except Exception as err:  # noqa: BLE001 - the graph is extra; search stands without it
                 print(f"search: graph skipped, {err}")
     if timing is not None:
@@ -86,9 +90,12 @@ async def lookup(
             "found": True,
             "passages": [*found.get("passages", []), *extra],
             "linked_facts": [
-                f"{f['fact']} ({f['sources']} source{'s' if f['sources'] > 1 else ''})" for f in facts["facts"]
+                f["fact"] if brief else f"{f['fact']} ({f['sources']} source{'s' if f['sources'] > 1 else ''})"
+                for f in facts["facts"]
             ],
         }
+        if facts.get("symptom"):
+            found["symptom"] = facts["symptom"]
     return found
 
 

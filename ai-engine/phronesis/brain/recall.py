@@ -57,11 +57,10 @@ async def passages_for(text: str, timing: dict[str, float] | None = None) -> str
         return None
     block = "\n".join(f"- {p['from']}: {p['text'][:SHOWN]}" for p in found["passages"])
     if found.get("linked_facts"):
+        # Not in order of likelihood: listed first, a cause was taken as the likeliest.
         block += (
-            "\nLinked in your knowledge graph, each stated by some passage. Use these to connect a cause "
-            "to what fixes it and what it leads to; for which cause fits their exact symptom, follow the "
-            "passages above:\n"
-        ) + "\n".join(
-            f"- {f}" for f in found["linked_facts"]
-        )
+            f"\nYour knowledge graph links \"{found.get('symptom', 'this')}\" to these possible causes, "
+            "each stated by a passage, not in order of likelihood. Which one fits their exact symptom, "
+            "the passages above decide; use these for what fixes it and what happens if it's left:\n"
+        ) + "\n".join(f"- {f}" for f in found["linked_facts"])
     return block
