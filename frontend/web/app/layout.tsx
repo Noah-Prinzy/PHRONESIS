@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Geist_Mono, Raleway, Oxanium } from "next/font/google"
 
 import "./globals.css"
@@ -17,6 +17,16 @@ const fontMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Phronesis",
   description: "Your car, understood.",
+}
+
+// Edge to edge on phones (the header and voice line pad themselves clear of the notch and home bar),
+// with the browser's own bar in the room's colour.
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0f10" },
+  ],
 }
 
 export default function RootLayout({
