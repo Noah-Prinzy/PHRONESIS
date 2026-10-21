@@ -1,49 +1,77 @@
 import { useEffect, useState } from 'react'
 import { StatusBar } from 'expo-status-bar'
-import { StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { colors, createApi, en, type Health } from '@phronesis/shared'
+import * as SplashScreen from 'expo-splash-screen'
+import * as SecureStore from 'expo-secure-store'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { useFonts, Oxanium_600SemiBold } from '@expo-google-fonts/oxanium'
+import { Raleway_400Regular, Raleway_500Medium, Raleway_600SemiBold } from '@expo-google-fonts/raleway'
+import { firstName } from '@phronesis/shared'
+import { authClient } from './src/backend'
+import { Home } from './src/home'
+import { Onboarding } from './src/onboarding'
+import { usePalette } from './src/ui'
 
-// A placeholder until the real screens exist: proves the phone reaches the
-// backend, and the backend reaches the database and the engine.
-const api = createApi(process.env.EXPO_PUBLIC_BACKEND_URL ?? 'http://localhost:4000')
+/*
+ * The phone app: onboarding until you're signed in (with a number, or "later"), then Home.
+ * The splash stays up until the type is in and your session is known, so the first frame is
+ * the right screen, finished (see docs/APP-FLOW.md).
+ */
 
-export default function App() {
-  const c = colors[useColorScheme() === 'light' ? 'light' : 'dark']
-  const [health, setHealth] = useState<Health | null>(null)
+SplashScreen.preventAutoHideAsync().catch(() => {})
+SplashScreen.setOptions({ duration: 300, fade: true })
+
+/** You chose to give your number later; he doesn't ask again on this phone. */
+const PHONE_LATER = 'phronesis-phone-later'
+
+function Root() {
+  const { scheme } = usePalette()
+  const session = authClient.useSession()
+  const user = session.data?.user as { name: string; phoneNumber?: string | null; voice?: string | null } | undefined
+  const [later, setLater] = useState<boolean | null>(null)
+  const [arrived, setArrived] = useState<string | null>(null)
 
   useEffect(() => {
-    api.health().then(setHealth, () => setHealth(null))
+    SecureStore.getItemAsync(PHONE_LATER).then((v) => setLater(v === '1'), () => setLater(false))
   }, [])
 
-  const rows: [string, string][] = [
-    [en.status.backend, health ? 'ok' : 'down'],
-    [en.status.database, health?.database ?? 'unknown'],
-    [en.status.engine, health?.engine ?? 'unknown'],
-  ]
+  const ready = !session.isPending && later !== null
+  // Signed out (from Home): back to onboarding.
+  useEffect(() => {
+    if (ready && !user) setArrived(null)
+  }, [ready, user])
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {})
+  }, [ready])
+  if (!ready) return null
+
+  // Until you tell him your name, a phone account is named after its number.
+  const name = arrived ?? (user && !user.name.startsWith('+') ? firstName(user.name) : undefined)
+  const home = arrived !== null || Boolean(user && (user.phoneNumber || later))
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.background }]}>
-      <Text style={[styles.title, { color: c.brand }]}>{en.status.title.toUpperCase()}</Text>
-      <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-        {rows.map(([name, state]) => (
-          <View key={name} style={[styles.row, { borderColor: c.border }]}>
-            <Text style={{ color: c.mutedForeground, fontSize: 14 }}>{name}</Text>
-            <Text style={[styles.badge, { color: state === 'ok' ? c.brand : c.destructive }]}>
-              {state.toUpperCase()}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <StatusBar style="auto" />
-    </View>
+    <>
+      {home ? (
+        <Home name={name} voiceId={user?.voice ?? undefined} fromOnboarding={arrived !== null} />
+      ) : (
+        <Onboarding
+          signedIn={user ? name : undefined}
+          onDone={(who, gaveLater) => {
+            if (gaveLater) SecureStore.setItemAsync(PHONE_LATER, '1').catch(() => {})
+            setArrived(who)
+          }}
+        />
+      )}
+      <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
+    </>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', padding: 24, gap: 24 },
-  title: { fontSize: 13, fontWeight: '600', letterSpacing: 2.3 },
-  // Sera: square corners.
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 0 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  badge: { fontSize: 10, fontWeight: '600', letterSpacing: 1 },
-})
+export default function App() {
+  const [loaded, failed] = useFonts({ Oxanium_600SemiBold, Raleway_400Regular, Raleway_500Medium, Raleway_600SemiBold })
+  if (!loaded && !failed) return null
+  return (
+    <SafeAreaProvider>
+      <Root />
+    </SafeAreaProvider>
+  )
+}

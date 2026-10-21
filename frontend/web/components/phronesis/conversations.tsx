@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine, RiQuestionAnswerLine } from "@remixicon/react"
+import { useLayoutEffect, useRef, useState } from "react"
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine, RiLoader4Line, RiQuestionAnswerLine } from "@remixicon/react"
 import { en, type ConversationSummary, type Turn } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -72,9 +72,26 @@ export function Conversations({
       () => setEarlier([])
     )
   }
+  // The one you tapped, while it loads; and where the list was, to put you back there after.
+  const [opening, setOpening] = useState<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const left = useRef<{ id: string; top: number } | null>(null)
   const openOne = (id: string) => {
-    api.me.conversationById(id).then(setReading, () => {})
+    if (opening) return
+    setOpening(id)
+    left.current = { id, top: list.current?.scrollTop ?? 0 }
+    api.me
+      .conversationById(id)
+      .then(setReading, () => {})
+      .finally(() => setOpening(null))
   }
+  // Back from one: the list as you left it, with the one you read in focus.
+  useLayoutEffect(() => {
+    const from = left.current
+    if (reading || !from || !list.current) return
+    list.current.scrollTop = from.top
+    list.current.querySelector<HTMLElement>(`[data-id="${from.id}"]`)?.focus({ preventScroll: true })
+  }, [reading])
 
   return (
     <Sheet
@@ -82,7 +99,12 @@ export function Conversations({
       onOpenChange={(next) => {
         setOpen(next)
         setReading(null)
-        if (next) load()
+        left.current = null
+        // Fresh each time it opens; the old list stays put while it slides away.
+        if (next) {
+          setEarlier(null)
+          load()
+        }
       }}
     >
       <SheetTrigger render={<Button variant="outline" size="icon-lg" aria-label={en.controls.transcript} />}>
@@ -123,21 +145,33 @@ export function Conversations({
           </>
         ) : (
           <>
-            <div className="flex flex-col gap-6 overflow-y-auto px-6 pb-6">
+            <div ref={list} className="flex flex-col gap-6 overflow-y-auto px-6 pb-6">
               <section className="flex flex-col gap-3">
                 <h3 className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">{t.now}</h3>
                 <Transcript turns={history} />
               </section>
               <section className="flex flex-col gap-1">
                 <h3 className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">{t.earlier}</h3>
+                {earlier === null && (
+                  <div className="flex flex-col" aria-hidden="true">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="flex min-h-14 flex-col justify-center gap-1.5 border-b py-3 last:border-b-0">
+                        <span className="ph-skeleton h-4 w-2/3" />
+                        <span className="ph-skeleton h-3 w-1/2" />
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {earlier && earlier.length === 0 && <p className="py-2 text-sm text-muted-foreground">{t.noEarlier}</p>}
                 <ul className="flex flex-col">
                   {earlier?.map((c) => (
                     <li key={c.id} className="border-b last:border-b-0">
                       <button
                         type="button"
+                        data-id={c.id}
                         onClick={() => openOne(c.id)}
-                        className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 py-3 text-left outline-none focus-visible:bg-muted/40 hover:bg-muted/30"
+                        aria-busy={opening === c.id || undefined}
+                        className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 py-3 text-left transition-colors outline-none focus-visible:bg-muted/40 hover:bg-muted/30 active:bg-muted/50 aria-busy:bg-muted/40"
                       >
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="truncate font-semibold">{c.title ?? t.untitled}</span>
@@ -146,7 +180,11 @@ export function Conversations({
                             {c.summary ? ` · ${c.summary}` : ""}
                           </span>
                         </span>
-                        <RiArrowRightSLine className="size-5 text-muted-foreground" aria-hidden="true" />
+                        {opening === c.id ? (
+                          <RiLoader4Line className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+                        ) : (
+                          <RiArrowRightSLine className="size-5 text-muted-foreground" aria-hidden="true" />
+                        )}
                       </button>
                     </li>
                   ))}

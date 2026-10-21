@@ -449,13 +449,14 @@ export function Cards({
       </button>
       <div
         className={cn(
-          // Phone: newest first, and only its headline until you open it. Wide screens: all of it.
-          "flex flex-col-reverse gap-3 overflow-hidden transition-[max-height] duration-500",
+          // Phone: newest first, and only its headline until you open it (clipped from the bottom, so the
+          // headline is what shows). Wide screens: all of it, in the order he showed them.
+          "flex flex-col gap-3 overflow-hidden transition-[max-height] duration-500 ease-[cubic-bezier(.22,.8,.26,1)]",
           open ? "max-h-[58svh] overflow-y-auto" : "max-h-28",
-          "min-[900px]:max-h-[72svh] min-[900px]:flex-col min-[900px]:overflow-y-auto"
+          "min-[900px]:max-h-[72svh] min-[900px]:flex-col-reverse min-[900px]:overflow-y-auto"
         )}
       >
-        {list}
+        {[...list].reverse()}
       </div>
     </div>
   )

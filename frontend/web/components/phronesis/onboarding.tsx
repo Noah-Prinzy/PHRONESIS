@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { RiGoogleFill, RiMailLine } from "@remixicon/react"
+import { RiGoogleFill, RiLoader4Line, RiMailLine } from "@remixicon/react"
 import { en, firstName, toInternational } from "@phronesis/shared"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -264,7 +264,7 @@ export function Onboarding({
 
   return (
     <main ref={room} className="ph-room relative flex min-h-svh flex-col">
-      <header className="flex h-[4.25rem] items-center px-4 pt-6 md:h-[4.5rem] md:px-10 md:pt-7">
+      <header className="flex h-[calc(4.25rem+env(safe-area-inset-top))] items-center px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] md:h-[calc(4.5rem+env(safe-area-inset-top))] md:px-10 md:pt-[calc(1.75rem+env(safe-area-inset-top))]">
         <Wordmark className="h-5 w-auto text-foreground md:h-6" />
       </header>
 
@@ -320,30 +320,31 @@ export function Onboarding({
                 inputMode={input.mode}
                 className="text-lg md:text-lg"
               />
-              <Button type="submit" size="lg" disabled={!draft.trim() || busy}>
+              <Button type="submit" size="lg" disabled={!draft.trim() || busy} aria-busy={busy || undefined}>
+                {busy && <RiLoader4Line data-icon="inline-start" className="animate-spin" aria-hidden="true" />}
                 {input.go}
               </Button>
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            {note && !error && <p className="text-sm text-muted-foreground">{note}</p>}
+            {error && <p role="alert" className="ph-note text-sm text-destructive">{error}</p>}
+            {note && !error && <p className="ph-note text-sm text-muted-foreground">{note}</p>}
             {turn.step === "code" && !error && (
               <p className="text-sm text-muted-foreground">{demo ? t.demoHint : t.codeHint}</p>
             )}
 
             {turn.step === "code" && (
               <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void resend()}>
+                <Button type="button" variant="ghost" size="sm" className="h-11" disabled={busy} onClick={() => void resend()}>
                   {t.resend}
                 </Button>
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => go("email", [t.askEmail])}>
+                <Button type="button" variant="ghost" size="sm" className="h-11" disabled={busy} onClick={() => go("email", [t.askEmail])}>
                   {t.changeEmail}
                 </Button>
               </div>
             )}
 
             {turn.step === "phone" && (
-              <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy} onClick={later}>
+              <Button type="button" variant="ghost" size="sm" className="h-11 self-start" disabled={busy} onClick={later}>
                 {t.later}
               </Button>
             )}
@@ -351,7 +352,7 @@ export function Onboarding({
         )}
       </section>
 
-      <footer className="flex flex-col items-center gap-2 px-4 pb-6 md:pb-8">
+      <footer className="flex flex-col items-center gap-2 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="flex w-full items-center justify-center gap-3">
           <span className="size-11 shrink-0" aria-hidden="true" />
           <button

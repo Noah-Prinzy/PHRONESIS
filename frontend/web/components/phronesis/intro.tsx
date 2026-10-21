@@ -283,7 +283,7 @@ export function Intro({ onDone, leaving, full = false }: { onDone: () => void; l
             ))}
           </p>
           <div ref={vline} className="ph-intro-line absolute left-1/2 h-0.5 opacity-0" />
-          <span className="absolute top-4 right-4 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
+          <span className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-4 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
             {en.intro.skip}
           </span>
         </>

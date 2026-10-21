@@ -145,6 +145,25 @@ export function Camera({
     }
   }, [])
 
+  // Esc closes it, like its ✕; focus starts on the ✕ and goes back to where it was when it closes.
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    closeButton.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) close.current()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      if (before?.isConnected) before.focus()
+    }
+  }, [])
+
   const takePhoto = () => {
     const video = viewfinder.current
     if (!video?.videoWidth) return
@@ -201,7 +220,7 @@ export function Camera({
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t.title} className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+    <div role="dialog" aria-modal="true" aria-label={t.title} className="ph-fade-in fixed inset-0 z-50 flex flex-col bg-black text-white">
       <div className="relative flex-1 overflow-hidden">
         {capture ? (
           mode === "photo" ? (
@@ -244,8 +263,9 @@ export function Camera({
           <p className="absolute inset-0 flex items-center justify-center text-sm text-white/70">{t.starting}</p>
         )}
 
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
+        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
           <Button
+            ref={closeButton}
             variant="ghost"
             size="icon-lg"
             aria-label={t.close}
@@ -276,7 +296,7 @@ export function Camera({
         </div>
       </div>
 
-      <div className="flex flex-col items-center gap-5 bg-black px-4 pt-5 pb-8">
+      <div className="flex flex-col items-center gap-5 bg-black px-4 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
         {capture ? (
           <div className="flex w-full max-w-md gap-3">
             <Button
@@ -313,7 +333,7 @@ export function Camera({
                   disabled={recording}
                   onClick={() => setMode(m)}
                   className={cn(
-                    "h-9 px-4 text-xs font-semibold tracking-widest uppercase",
+                    "h-11 px-4 text-xs font-semibold tracking-widest uppercase transition-colors",
                     mode === m ? "bg-white text-black" : "text-white/70 hover:text-white"
                   )}
                 >
