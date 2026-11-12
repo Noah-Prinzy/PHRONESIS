@@ -11,10 +11,11 @@ export interface VoiceOption {
   recommended?: boolean
 }
 
-export const DEFAULT_VOICE = 'oliver'
+export const DEFAULT_VOICE = 'hugo'
 
 export const VOICES: VoiceOption[] = [
-  { id: 'oliver', name: 'Oliver', accent: 'British', manner: 'calm', recommended: true },
+  { id: 'hugo', name: 'Hugo', accent: 'British', manner: 'warm', recommended: true },
+  { id: 'oliver', name: 'Oliver', accent: 'British', manner: 'calm' },
   { id: 'paul', name: 'Paul', accent: 'American', manner: 'confident' },
   { id: 'ryan', name: 'Ryan', accent: 'British', manner: 'friendly' },
   { id: 'thomas', name: 'Thomas', accent: 'British', manner: 'calm' },

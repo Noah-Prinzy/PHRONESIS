@@ -58,13 +58,13 @@ def test_speaks_in_the_chosen_voice(services: list[str]) -> None:
     assert asyncio.run(tts.synthesize("Hello.", "abeo")) == (b"edge-mp3", "audio/mpeg")
     assert FakeEdge.used == ["en-NG-AbeoNeural"]
     assert asyncio.run(tts.synthesize("Hello.", None)) == (b"voxtral-mp3", "audio/mpeg")
-    assert services == ["gb_oliver_neutral"]
+    assert services == ["voice_3149"]
 
 
 def test_a_failing_service_hands_over_to_the_backup(services: list[str]) -> None:
     FakeEdge.fails = True
     assert asyncio.run(tts.synthesize("Hello.", "chilemba"))[0] == b"voxtral-mp3"
-    assert services == ["gb_oliver_neutral"]
+    assert services == ["voice_3149"]
 
 
 def test_hearing_tries_voxtral_then_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
