@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the Draft 3 agreement PDF from agreement.html (the text source).
+"""Builds the Draft 4 agreement PDF from agreement.html (the text source).
 
 agreement.html holds the contract wording. This script re-lays it out (cover, contents,
 hanging clause numbers, signature grid, schedules), renders it with Playwright, fills the
@@ -11,7 +11,7 @@ import pypdf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, 'agreement.html'), encoding='utf-8').read()
-OUT = os.path.join(HERE, 'Phronesis-Carthigan-Agreement-DRAFT_3.pdf')
+OUT = os.path.join(HERE, 'Phronesis-Carthigan-Agreement-Draft4.pdf')
 TMP = tempfile.mkdtemp(prefix='phr_')
 
 CSS = r"""
@@ -127,6 +127,9 @@ SCHED = SCHED.replace('<div class="pagebreak"></div>\n<div class="sched" data-t=
 SCHED = SCHED.replace('<div class="pagebreak"></div>\n<div class="sched" data-t="SCHEDULE 3',
                       '<div class="pagebreak"></div>\n<div class="sched first" data-t="SCHEDULE 3', 1)
 
+SCHED = SCHED.replace('<div class="sched" data-t="SCHEDULE 6',
+                      '<div class="pagebreak"></div>\n<div class="sched first" data-t="SCHEDULE 6', 1)
+
 clauses = re.findall(r'<h2>(\d+)\. (.*?)</h2>', SRC)
 
 SIGNING = '''
@@ -170,7 +173,7 @@ SIGNING = '''
 </div>
 <div class="advbox">
   <div class="lab">Advocate's certificate (recommended for each Party)</div>
-  <p style="margin-bottom:8pt">I, [name], an advocate of the High Court of Uganda, certify that I explained this Agreement to [the Founder / the signatory for Carthigan] before signing, and that [he / she] confirmed [he / she] understood it.</p>
+  <p style="margin-bottom:8pt">I, ________________, an advocate of the High Court of Uganda, certify that I explained this Agreement to the Founder / the signatory for Carthigan (delete as applicable) before signing, and that the person confirmed understanding it.</p>
   <div class="advrow">
     <div><div class="fld sm"></div><div class="cap" style="margin-bottom:0">Signature</div></div>
     <div><div class="fld sm"></div><div class="cap" style="margin-bottom:0">Name</div></div>
@@ -208,12 +211,11 @@ def toc_html(pages):
     return '\n'.join(rows)
 
 def body_html(pages):
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phronesis Joint Venture and Shareholders' Agreement (Draft 3)</title><style>{CSS}</style></head><body>
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phronesis Joint Venture and Shareholders' Agreement (Draft 4)</title><style>{CSS}</style></head><body>
 {toc_html(pages)}
 <div class="pagebreak"></div>
 <h1>Phronesis Joint Venture and Shareholders' Agreement</h1>
 <div class="rule"></div>
-<div class="draftnote"><b>Draft for review: not for signing.</b> Items in [square brackets] are to be completed or agreed. This draft has not been reviewed by an advocate, is not legal advice, and must not be signed until an advocate admitted in Uganda has reviewed it.</div>
 {MAIN}
 {SIGNING}
 {SCHED}
@@ -242,26 +244,26 @@ COVER = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Co
 </style></head><body>
 <div class="cover">
   <div>{logo_svg(36)}</div>
-  <div class="eyebrow">Draft 3 &middot; For review &middot; Not for signing</div>
+  <div class="eyebrow">Draft 4 &middot; Signing copy</div>
   <h1 class="ctitle" style="text-transform:none;letter-spacing:.3pt;font-size:34pt">Joint Venture and<br>Shareholders' Agreement</h1>
   <p class="csub">Phronesis, an AI car assistant for drivers, developed and commercialised together by its Founder and Carthigan.</p>
   <div class="crule"></div>
   <div class="cards">
     <div class="card"><div class="k">The Founder</div><div class="v">Webalemukama Noah</div><p class="d">Owner of Phronesis. NIN CM0805210PNNAG</p></div>
-    <div class="card"><div class="k">Carthigan</div><div class="v">[Registered name]</div><p class="d">Acting through its Chief Executive Officer, Nabusita Ruth</p></div>
+    <div class="card"><div class="k">Carthigan</div><div class="v">Carthigan</div><p class="d">Acting through its Chief Executive Officer, Nabusita Ruth. Registered details are inserted before signing.</p></div>
   </div>
   <div class="glance-h">The deal at a glance</div>
   <div class="glance">
-    <div class="g"><div class="t">Ownership of the Company</div><div class="x">50% Founder, 50% Carthigan. Carthigan's shares vest as it delivers its milestones.</div></div>
+    <div class="g"><div class="t">Ownership of the Company</div><div class="x">50% Founder, 50% Carthigan. Shares vest as Carthigan delivers milestones, which are recorded within 30 days of signing.</div></div>
     <div class="g"><div class="t">The product</div><div class="x">Stays with the Founder and moves in four tranches, each when Carthigan earns it.</div></div>
     <div class="g"><div class="t">Product direction</div><div class="x">The Founder has the final say on Product Matters. Money and structure need both.</div></div>
-    <div class="g"><div class="t">Founder Fee</div><div class="x">Accrues until revenue passes a threshold, then is paid before profit is split.</div></div>
+    <div class="g"><div class="t">Founder Fee</div><div class="x">10% of revenue once monthly revenue reaches UGX 3m, with a small accrual until then. Reviewed as the Company grows.</div></div>
     <div class="g"><div class="t">Profit</div><div class="x">Shared 50% each, after costs, the Founder Fee and loans.</div></div>
     <div class="g"><div class="t">Protection</div><div class="x">If milestones are missed, the Founder can take the product back and pay fair value for vested shares.</div></div>
   </div>
   <div class="cfoot">
-    <div style="white-space:nowrap;flex:none"><b>Draft 3</b> &middot; 28 November 2026<br>Governing law: Uganda &middot; Place: Kampala</div>
-    <div style="text-align:right">Summary only; the clauses govern. This is a working draft, not legal advice. An advocate admitted in Uganda must review it before it is signed.</div>
+    <div style="white-space:nowrap;flex:none"><b>Draft 4</b> &middot; 28 November 2026<br>Governing law: Uganda &middot; Place: Kampala</div>
+    <div style="text-align:right">Summary only; the clauses govern.</div>
   </div>
 </div>
 </body></html>'''
@@ -303,7 +305,7 @@ render(COVER, cover, 'cover')
 w = pypdf.PdfWriter()
 for src in (cover, body):
     for p in pypdf.PdfReader(src).pages: w.add_page(p)
-w.add_metadata({'/Title': "Phronesis Joint Venture and Shareholders' Agreement (Draft 3)"})
+w.add_metadata({'/Title': "Phronesis Joint Venture and Shareholders' Agreement (Draft 4)"})
 w.write(OUT)
 missing = [n for n, _ in clauses if 'c' + n not in pages]
 print('pages total', len(w.pages), '| toc entries found', len(pages), '| missing', missing)

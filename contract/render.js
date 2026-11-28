@@ -30,12 +30,12 @@ const footer = (side, mid) => `
   } else if (mode === 'notes') {
     opts = { format: 'A4', printBackground: true, displayHeaderFooter: true,
       headerTemplate: header(20, 'Drafting notes: not part of the Agreement'),
-      footerTemplate: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:8px;color:#8a8a8a;width:100%;margin:0 20mm;display:flex;justify-content:space-between;"><div>Phronesis Agreement, Draft 3: drafting notes</div><div>Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div>`,
+      footerTemplate: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:8px;color:#8a8a8a;width:100%;margin:0 20mm;display:flex;justify-content:space-between;"><div>Phronesis Agreement, Draft 4: notes</div><div>Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div>`,
       margin: { top: '26mm', bottom: '20mm', left: '20mm', right: '20mm' } };
   } else {
     opts = { format: 'A4', printBackground: true, displayHeaderFooter: true,
       headerTemplate: header(22, "Joint Venture and Shareholders' Agreement"),
-      footerTemplate: footer(22, 'Draft 3 &middot; Not for signing'),
+      footerTemplate: footer(22, 'Draft 4'),
       margin: { top: '26mm', bottom: '22mm', left: '22mm', right: '22mm' } };
   }
   await page.pdf({ ...opts, path: path.resolve(outPdf) });
