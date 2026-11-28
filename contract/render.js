@@ -8,7 +8,7 @@ const mark = (c1, c2) => `<svg width="14" height="14" viewBox="0 0 28 28" style=
 
 const header = (side, label) => `
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:8px;width:100%;margin:0 ${side}mm;padding-bottom:5px;border-bottom:1.2px solid #00785A;display:flex;justify-content:space-between;align-items:center;-webkit-print-color-adjust:exact;">
-  <div style="font-weight:700;font-size:10px;letter-spacing:3px;color:#1b1b1b;">${mark('#1b1b1b', '#00785A')} PHR<span style="color:#00785A">&#934;</span>NESIS</div>
+  <div style="font-weight:700;font-size:10px;letter-spacing:3px;color:#1b1b1b;">PHR<span style="color:#00785A">&#934;</span>NESIS</div>
   <div style="color:#7a7a7a;">${label}</div>
 </div>`;
 
@@ -35,7 +35,7 @@ const footer = (side, mid) => `
   } else {
     opts = { format: 'A4', printBackground: true, displayHeaderFooter: true,
       headerTemplate: header(22, "Joint Venture and Shareholders' Agreement"),
-      footerTemplate: footer(22, 'Draft 4'),
+      footerTemplate: footer(22, 'Phronesis &middot; Carthigan'),
       margin: { top: '26mm', bottom: '22mm', left: '22mm', right: '22mm' } };
   }
   await page.pdf({ ...opts, path: path.resolve(outPdf) });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the Draft 4 agreement PDF from agreement.html (the text source).
+"""Builds the final agreement PDF from agreement.html (the text source).
 
 agreement.html holds the contract wording. This script re-lays it out (cover, contents,
 hanging clause numbers, signature grid, schedules), renders it with Playwright, fills the
@@ -11,7 +11,7 @@ import pypdf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, 'agreement.html'), encoding='utf-8').read()
-OUT = os.path.join(HERE, 'Phronesis-Carthigan-Agreement-Draft4.pdf')
+OUT = os.path.join(HERE, 'Phronesis-Carthigan-Partnership-Agreement-FINAL.pdf')
 TMP = tempfile.mkdtemp(prefix='phr_')
 
 CSS = r"""
@@ -77,11 +77,10 @@ tr{break-inside:avoid}
 """
 
 def logo_svg(h=34):
-    return f'''<svg height="{h}" viewBox="0 0 330 40" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Phronesis">
-<g fill="none"><circle cx="16" cy="20" r="11" stroke="#1b1b1b" stroke-width="3.2"/><line x1="16" y1="6" x2="16" y2="34" stroke="#00785A" stroke-width="3.6"/></g>
-<text x="48" y="29" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="26" letter-spacing="7" fill="#1b1b1b">PHR</text>
-<g fill="none"><circle cx="148" cy="20" r="11" stroke="#00785A" stroke-width="3.4"/><line x1="148" y1="5" x2="148" y2="35" stroke="#1b1b1b" stroke-width="3.6"/></g>
-<text x="168" y="29" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="26" letter-spacing="7" fill="#1b1b1b">NESIS</text></svg>'''
+    return f'''<svg height="{h}" viewBox="0 0 290 40" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Phronesis">
+<text x="4" y="29" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="26" letter-spacing="7" fill="#1b1b1b">PHR</text>
+<g fill="none"><circle cx="104" cy="20" r="11" stroke="#00785A" stroke-width="3.4"/><line x1="104" y1="5" x2="104" y2="35" stroke="#1b1b1b" stroke-width="3.6"/></g>
+<text x="124" y="29" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="26" letter-spacing="7" fill="#1b1b1b">NESIS</text></svg>'''
 
 # ---------- split the text source ----------
 i_main = SRC.index('<p><b>This Agreement is made on')
@@ -211,7 +210,7 @@ def toc_html(pages):
     return '\n'.join(rows)
 
 def body_html(pages):
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phronesis Joint Venture and Shareholders' Agreement (Draft 4)</title><style>{CSS}</style></head><body>
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phronesis Joint Venture and Shareholders' Agreement</title><style>{CSS}</style></head><body>
 {toc_html(pages)}
 <div class="pagebreak"></div>
 <h1>Phronesis Joint Venture and Shareholders' Agreement</h1>
@@ -225,7 +224,7 @@ COVER = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Co
 @page{{size:A4;margin:0}}
 .cover{{height:297mm;position:relative;padding:26mm 22mm 18mm;display:flex;flex-direction:column}}
 .cover:before{{content:"";position:absolute;left:0;top:0;right:0;height:9mm;background:var(--green)}}
-.eyebrow{{color:var(--green);font-weight:700;letter-spacing:2.4pt;font-size:9pt;text-transform:uppercase;margin:34mm 0 6mm}}
+.eyebrow{{color:var(--green);font-weight:700;letter-spacing:2.4pt;font-size:9pt;text-transform:uppercase;margin:24mm 0 6mm}}
 .ctitle{{font-size:34pt;line-height:1.1;font-weight:700;margin:0;letter-spacing:.3pt}}
 .csub{{font-size:12pt;color:#444;margin:6mm 0 0;max-width:135mm}}
 .crule{{height:4px;width:34mm;background:var(--green);margin:9mm 0 10mm}}
@@ -244,13 +243,13 @@ COVER = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Co
 </style></head><body>
 <div class="cover">
   <div>{logo_svg(36)}</div>
-  <div class="eyebrow">Draft 4 &middot; Signing copy</div>
+  <div class="eyebrow">Agreement for signature</div>
   <h1 class="ctitle" style="text-transform:none;letter-spacing:.3pt;font-size:34pt">Joint Venture and<br>Shareholders' Agreement</h1>
   <p class="csub">Phronesis, an AI car assistant for drivers, developed and commercialised together by its Founder and Carthigan.</p>
   <div class="crule"></div>
   <div class="cards">
     <div class="card"><div class="k">The Founder</div><div class="v">Webalemukama Noah</div><p class="d">Owner of Phronesis. NIN CM0805210PNNAG</p></div>
-    <div class="card"><div class="k">Carthigan</div><div class="v">Carthigan</div><p class="d">Acting through its Chief Executive Officer, Nabusita Ruth. Registered details are inserted before signing.</p></div>
+    <div class="card"><div class="k">Carthigan</div><div class="v">Carthigan</div><p class="d">Acting through its Chief Executive Officer, Nabusita Ruth. Registered details are set out in the Agreement.</p></div>
   </div>
   <div class="glance-h">The deal at a glance</div>
   <div class="glance">
@@ -262,7 +261,7 @@ COVER = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Co
     <div class="g"><div class="t">Protection</div><div class="x">If milestones are missed, the Founder can take the product back and pay fair value for vested shares.</div></div>
   </div>
   <div class="cfoot">
-    <div style="white-space:nowrap;flex:none"><b>Draft 4</b> &middot; 28 November 2026<br>Governing law: Uganda &middot; Place: Kampala</div>
+    <div style="white-space:nowrap;flex:none"><b>Dated</b> ______________________ 20____<br>Governing law: Uganda &middot; Place: Kampala</div>
     <div style="text-align:right">Summary only; the clauses govern.</div>
   </div>
 </div>
@@ -305,7 +304,7 @@ render(COVER, cover, 'cover')
 w = pypdf.PdfWriter()
 for src in (cover, body):
     for p in pypdf.PdfReader(src).pages: w.add_page(p)
-w.add_metadata({'/Title': "Phronesis Joint Venture and Shareholders' Agreement (Draft 4)"})
+w.add_metadata({'/Title': "Phronesis Joint Venture and Shareholders' Agreement"})
 w.write(OUT)
 missing = [n for n, _ in clauses if 'c' + n not in pages]
 print('pages total', len(w.pages), '| toc entries found', len(pages), '| missing', missing)
