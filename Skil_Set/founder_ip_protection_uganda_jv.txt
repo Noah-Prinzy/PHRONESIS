@@ -1,0 +1,37 @@
+SKILL SET: PROTECTING A FOUNDER'S IP IN A JOINT VENTURE (UGANDA)
+Collected: 2026-11-28 via web search. Secondary sources unless noted. VERIFY WITH A UGANDAN ADVOCATE.
+
+A. UGANDAN LAW POINTS FOUND
+1. Copyright and Neighbouring Rights Act, 2006
+   - Computer programs are protected works (s.5(1)).
+   - An assignment of economic rights must be in writing and signed by the owner AND the assignee (s.14(3) per Commercial Court 2014/35).
+   - Contracts to exploit the rights must be in writing (s.35 per same judgment).
+   - PRINCIPLE: no signed deed = no transfer. Never let code/IP "move" by conduct, email or WhatsApp.
+   - UNVERIFIED: a 2026 blog mentions an amendment; read the current Act on ULII/WIPO Lex.
+2. Stamp Duty Act, 2014 s.32: unstamped instrument is inadmissible in evidence (not void). Duty payable within 45 days of signing in Uganda. Can usually be cured by paying before tendering.
+   - PRINCIPLE: stamp the JVA and the IP deed immediately, or you cannot enforce them cheaply.
+3. Companies Act, 2012: unfair-prejudice petition by a member, ss.248-250 (court may make any order it thinks fit). Not every disagreement qualifies; minority status alone is not oppression.
+   - PRINCIPLE: this is a last-resort court remedy, not a substitute for contract protection.
+4. Contracts Act, 2010 (restraint of trade, s.21 per law-firm guide): non-competes judged case by case on reasonableness and legitimate interest. Post-exit restraints are scrutinised harder than in-term ones. No leading appellate case found.
+   - PRINCIPLE: a wide, long, region-wide post-exit non-compete against you is vulnerable; draft it narrow anyway.
+
+B. STRUCTURING PRACTICE (WIPO, WilmerHale, Goodwin, FBT Gibbons)
+1. Assign vs license: founders often assign IP for founder shares; the alternative is to keep IP and license it to the venture. Investors dislike founder-retained IP, but a licence is a legitimate structure in a 2-party JV.
+2. Spell out ownership of improvements/derivatives of the founder's background IP.
+3. State the exact moment ownership transfers (on signing, on payment, on milestone).
+4. Use vesting WITH a claw-back for the other party's equity.
+5. Source-code escrow: define release events narrowly; loose release triggers destroy trade-secret value.
+6. Fix gaps in written assignments from every contributor, contractor and employee.
+GAP: no source found on staged/milestone IP vesting or reverse vesting of IP. Needs corporate-lawyer drafting.
+
+C. SOURCES
+- https://www.wipo.int/wipolex/en/text/585337
+- https://old.ulii.org/ug/judgment/commercial-court/2014/35
+- https://ura.go.ug/en/stamp-duty/
+- https://ulii.org/en/akn/ug/act/2014/13/eng@2023-12-31
+- https://ulii.org/akn/ug/judgment/ughccd/2020/131/eng@2020-06-08/source
+- https://www.onyangoadvocates.com/uganda-a-guide-to-non-compete-clauses-in-agreements
+- https://www.wipo.int/en/web/ip-commercialization/w/blog/how-to-structure-ip-ownership-when-setting-up-a-venture
+- https://launch.wilmerhale.com/explore/formation/founders/retaining-a-license-to-your-ip
+- https://www.goodwinlaw.com/en/insights/publications/2022/11/11_03-top-10-commercial-ip-tips-for-startups
+- https://fbtgibbons.com/three-critical-legal-mistakes-startup-founders-cant-afford-to-make/
