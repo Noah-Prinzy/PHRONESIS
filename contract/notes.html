@@ -1,22 +1,28 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Phronesis Agreement: Drafting Notes (Draft 3)</title>
 <style>
-  @page { size: A4; margin: 20mm 22mm 18mm 22mm; }
-  :root { --green:#00785A; --grey:#6b6b6b; --line:#d9d9d9; }
+  :root { --green:#00785A; --deep:#005a43; --tint:#eaf4f0; --tint2:#f6faf8; --grey:#6b6b6b; --line:#d9dedc; }
+  * { box-sizing: border-box; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-family: "Liberation Sans", Arial, sans-serif; font-size: 9.6pt; line-height: 1.38; color:#111; margin:0; }
-  h1 { font-size: 15pt; margin: 0 0 3pt; color: var(--green); }
-  .sub { color: var(--grey); font-size: 9pt; margin: 0 0 10pt; }
-  h2 { font-size: 11pt; margin: 12pt 0 4pt; padding-left: 7pt; border-left: 3px solid var(--green); break-after: avoid; }
+  body { font-family: "Liberation Sans", Arial, sans-serif; font-size: 9pt; line-height: 1.38; color:#1b1b1b; margin:0; }
+  h1 { font-size: 20pt; margin: 0 0 3pt; color:#1b1b1b; line-height:1.15; }
+  .rule { height:3px; background: var(--green); margin: 0 0 6pt; }
+  .sub { color: var(--grey); font-size: 8.8pt; margin: 0 0 8pt; }
+  h2 { font-size: 10.5pt; margin: 11pt 0 4pt; padding: 3pt 0 4pt; border-bottom: 1px solid var(--line); color: var(--deep); break-after: avoid; }
   p { margin: 0 0 5pt; }
-  table { width:100%; border-collapse: collapse; margin: 4pt 0 8pt; font-size: 8.8pt; }
-  th { background: var(--green); color:#fff; text-align:left; padding: 4pt 5pt; vertical-align: top; }
-  td { padding: 4pt 5pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table { width:100%; border-collapse: collapse; margin: 4pt 0 6pt; font-size: 8.3pt; }
+  th { background: var(--green); color:#fff; text-align:left; padding: 4pt 6pt; vertical-align: top; }
+  td { padding: 3.2pt 6pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: var(--tint2); }
   tr { break-inside: avoid; }
-  ul { margin: 0 0 6pt 14pt; padding: 0; } li { margin: 0 0 2pt; }
-  .warn { background:#f2f2f2; padding: 6pt 8pt; margin: 0 0 8pt; }
+  td:first-child { font-weight: 700; }
+  ul { margin: 0 0 6pt 0; padding: 0; list-style: none; }
+  li { margin: 0 0 2pt; padding-left: 14pt; position: relative; }
+  li:before { content: ""; position: absolute; left: 0; top: .6em; width: 7pt; height: 2px; background: var(--green); }
+  .warn { background: var(--tint); border-left: 4px solid var(--green); padding: 6pt 10pt; margin: 0 0 6pt; }
 </style></head><body>
 <h1>Drafting notes for Draft 3</h1>
+<div class="rule"></div>
 <p class="sub">For the Founder and the Founder's advocate. Not part of the Agreement. Draft 3, 28 November 2026.</p>
 <div class="warn"><b>Read first.</b> This draft was prepared as a working document. It has not been reviewed by an advocate and is not legal advice. Do not sign it until an advocate admitted in Uganda has reviewed it.</div>
 
@@ -38,7 +44,7 @@
 <tr><td>Enforceability</td><td>16.3, 16.4, 17.9</td><td>Injunctions cover the code and models. Carthigan names a Uganda address for service. Stamp duty on the Agreement and each deed.</td></tr>
 </table>
 
-<h2 style="break-before: page">2. Where Carthigan's CEO is likely to push back, and what you can trade</h2>
+<h2 style="break-before: page; margin-top:0">2. Where Carthigan's CEO is likely to push back, and what you can trade</h2>
 <table>
 <tr><th style="width:26%">Founder-friendly term</th><th style="width:37%">Why Carthigan may object</th><th>What you can offer</th></tr>
 <tr><td>Founder's final say on Product Matters (6.2)</td><td>A 50% partner with no vote on the product's direction</td><td>Narrow the list; deemed consent for features (already there for 6.2(a)); a monthly joint roadmap review</td></tr>
